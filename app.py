@@ -232,4 +232,6 @@ async def whatsapp_message(request: Request):
     return {"ok": True}
 
 
-app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="pages")
+# On Vercel the pages are served by its CDN, and this folder isn't on the server.
+if (ROOT / "public").is_dir():
+    app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="pages")
