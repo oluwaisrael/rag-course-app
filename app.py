@@ -1,264 +1,153 @@
+import io
 import os
-import re
+
 import streamlit as st
-import numpy as np
-import faiss
-from sentence_transformers import SentenceTransformer, CrossEncoder
 from google import genai
-from rank_bm25 import BM25Okapi
-from extract import extract_and_chunk_all
+from sentence_transformers import CrossEncoder, SentenceTransformer
+
+from agent import Tutor
+from config import EMBEDDING_MODEL, GEMINI_MODEL, MAX_CHUNKS, MAX_UPLOAD_MB, RERANKER_MODEL
+from extract import SUPPORTED, extract_and_chunk_all, read_file
+from retrieval import Library
+from solver import calculate
 from wiki_fallback import wikipedia_search
 
 st.set_page_config(page_title="Derin's Academic Assistant", layout="wide")
 
-def tokenize_text(text):
-    return re.findall(r'\b\w+\b', text.lower())
+UPLOADS = "Your uploads"
+TOOL_NAMES = {
+    "search_notes": "Searched your notes",
+    "calculate": "Calculated",
+    "search_wikipedia": "Checked Wikipedia",
+}
+
+
+# Shared by everybody, so only the course files in data/ go in here.
+@st.cache_resource
+def load_models():
+    return SentenceTransformer(EMBEDDING_MODEL), CrossEncoder(RERANKER_MODEL)
 
 
 @st.cache_resource
-def initialize_rag_engine():
-    chunks_dataset = extract_and_chunk_all()
-    if not chunks_dataset:
-        return None, None, None, None
-        
-    texts = [item["text"] for item in chunks_dataset]
-    
+def load_course_library():
+    chunks = extract_and_chunk_all()
+    return Library.build(chunks, load_models()[0]) if chunks else None
 
-    model = SentenceTransformer("all-MiniLM-L6-v2")
-    embeddings = model.encode(texts, convert_to_numpy=True)
-    dimension = embeddings.shape[1] 
-    index = faiss.IndexFlatL2(dimension)
-    index.add(embeddings)
 
-    tokenized_corpus = [tokenize_text(text) for text in texts]
-    bm25_index = BM25Okapi(tokenized_corpus)
-    
-    return chunks_dataset, model, index, bm25_index
+def show_extras(message):
+    """The working and the exact source passages behind an answer."""
+    sources, steps = message.get("sources", []), message.get("steps", [])
+    if any(source["kind"] == "wikipedia" for source in sources):
+        st.warning("Some of this no dey your course material, Derin got it from Wikipedia sha.")
+    if steps:
+        with st.expander(f"How I got this ({len(steps)} steps)"):
+            for step in steps:
+                output = step["output"]
+                st.markdown(f"**{TOOL_NAMES.get(step['tool'], step['tool'])}**")
+                st.code(step["input"], language="python" if step["tool"] == "calculate" else None)
+                if "error" in output:
+                    st.caption(f"Didn't work: {output['error']}")
+                elif "output" in output:
+                    st.code(output["output"], language=None, wrap_lines=True)
+                else:
+                    st.caption(f"{len(output['results'])} passages found")
+    if sources:
+        with st.expander(f"Sources ({len(sources)})"):
+            for source in sources:
+                st.markdown(f"**[{source['label']}] {source['title']}**")
+                if source["url"]:
+                    st.markdown(source["url"])
+                st.text(source["text"])
 
-@st.cache_resource
-def load_reranker():
-    return CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-chunks_dataset, embedding_model, faiss_index, bm25_index = initialize_rag_engine()
-reranker = load_reranker()
+embedder, reranker = load_models()
+library = load_course_library()
 
-if chunks_dataset and len(chunks_dataset) >= 1000:
-    st.sidebar.warning("The file is too large, for this assistant to handle.")
-
+# Uploads live in this student's session only: never on disk, never shared.
 if "messages" not in st.session_state:
     st.session_state.messages = []
-
+if "uploads" not in st.session_state:
+    st.session_state.uploads = {}
 
 st.sidebar.title(" These are Your Courses/Files man!")
 
 uploaded_files = st.sidebar.file_uploader(
-    "Upload your course materials (PDFs only o):", 
-    type=["pdf"], 
-    accept_multiple_files=True
+    "Upload your course materials (PDF, Word, Markdown or text):",
+    type=[extension.lstrip(".") for extension in SUPPORTED],
+    accept_multiple_files=True,
 )
 
+current = {}
+for uploaded in uploaded_files or []:
+    if uploaded.size > MAX_UPLOAD_MB * 1024 * 1024:
+        st.sidebar.error(f"{uploaded.name} is over {MAX_UPLOAD_MB}MB, abeg split it.")
+        continue
+    key = uploaded.file_id
+    if key not in st.session_state.uploads:
+        try:
+            with st.spinner(f"Reading {uploaded.name}..."):
+                chunks = read_file(io.BytesIO(uploaded.getvalue()), uploaded.name, UPLOADS)
+                if len(chunks) > MAX_CHUNKS:
+                    st.sidebar.warning(f"{uploaded.name} is very long, only the first part was read.")
+                    chunks = chunks[:MAX_CHUNKS]
+                st.session_state.uploads[key] = Library.build(chunks, embedder) if chunks else None
+        except Exception as error:
+            st.sidebar.error(f"Couldn't read {uploaded.name}: {error}")
+            continue
+    current[key] = st.session_state.uploads[key]
+    if current[key] is None:
+        st.sidebar.warning(f"No text found in {uploaded.name}. If it's a scan, I can't read it yet.")
+st.session_state.uploads = current  # a removed file is forgotten
 
-if uploaded_files:
-    web_uploads_dir = os.path.join( "Not Derin's media!")
-    os.makedirs(web_uploads_dir_ok=True)
-    
-    new_file_added = False
-    for uploaded_file in uploaded_files:
-        file_path = os.path.join(web_uploads_dir, uploaded_file.name)
-        if not os.path.exists(file_path):
-            with open(file_path, "wb") as f:
-                f.write(uploaded_file.getbuffer())
-            new_file_added = True
+for extra in current.values():
+    if extra is not None:
+        library = library.plus(extra) if library else extra
 
-    if new_file_added:
-        st.cache_resource.clear()
-        st.rerun()
-
-
-if chunks_dataset:
-    # Get unique filenames from the dataset
-    available_files = sorted(list(set([item["metadata"]["filename"] for item in chunks_dataset])))
-    
+selected_files = set()
+if library:
     st.sidebar.markdown("### Files to Search:")
-    
-    # Initialize session state for selected files
-    if "selected_files" not in st.session_state:
-        st.session_state.selected_files = set(available_files)
-    
-    # Display files as toggleable checkboxes
-    for file in available_files:
-        if st.sidebar.checkbox(file, value=(file in st.session_state.selected_files), key=f"file_{file}"):
-            st.session_state.selected_files.add(file)
-        else:
-            st.session_state.selected_files.discard(file)
-    
-    selected_files = st.session_state.selected_files if st.session_state.selected_files else available_files
+    for file in library.files:
+        if st.sidebar.checkbox(file, value=True, key=f"file_{file}"):
+            selected_files.add(file)
+    if not selected_files:
+        st.sidebar.warning("No file is ticked, so I'll only have Wikipedia and the calculator.")
 else:
     st.sidebar.warning("Heyy you have to upload to get started!")
-    selected_files = set()
 
 if st.sidebar.button("DUMP YOUR CHATS!"):
     st.session_state.messages = []
     st.rerun()
 
 st.title("Derin made an ai assistant for you!!!")
-st.caption("DO NOT ASK OUTSIDE THE FILE YOU UPLOADED ABEG!😭")
+st.caption("Ask about your files, or give me a statistics question to solve.")
 
-# checking for api o
 if not os.environ.get("GEMINI_API_KEY"):
     st.error("Missing Gemini API Key. Please export your key in the terminal before running.")
-else:
-    client = genai.Client()
+    st.stop()
 
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+        show_extras(message)
 
- 
-    if query := st.chat_input("Oya what's today's question"):
-        
-        with st.chat_message("user"):
-            st.markdown(query)
-        
-        st.session_state.messages.append({"role": "user", "content": query})
+if query := st.chat_input("Oya what's today's question"):
+    with st.chat_message("user"):
+        st.markdown(query)
 
-        history_context = ""
-        if len(st.session_state.messages) > 1:
-            history_context = "\nRecent Chat History Turn(s):\n"
-            for msg in st.session_state.messages[-5:-1]:
-                history_context += f"{msg['role'].capitalize()}: {msg['content']}\n"
+    def search_notes(text):
+        return library.search(text, embedder, reranker, files=selected_files) if library else []
 
-        with st.spinner("Chill, Derin is checking your course material for you..."):
-            tokenized_query = tokenize_text(query)
-            
-
-            query_embedding = embedding_model.encode([query], convert_to_numpy=True)
-            _, dense_indices = faiss_index.search(query_embedding, k=15)
-            
-
-            sparse_scores = bm25_index.get_scores(tokenized_query)
-            sparse_indices = np.argsort(sparse_scores)[::-1][:15]
-            
-
-            candidate_pool_indices = set(dense_indices[0]).union(set(sparse_indices))
-            candidate_chunks = []
-            
-            for idx in candidate_pool_indices:
-                match_idx = int(idx)
-                if match_idx == -1 or match_idx >= len(chunks_dataset):
-                    continue
-                matched_chunk = chunks_dataset[match_idx]
-                meta = matched_chunk["metadata"]
-                
-                if meta["filename"] in selected_files:
-                   candidate_chunks.append(matched_chunk)
-
-
-            if candidate_chunks:
-                pairs = [[query, chunk["text"]] for chunk in candidate_chunks]
-                scores = reranker.predict(pairs)
-                ranked_indices = np.argsort(scores)[::-1]
-                top_chunks = [candidate_chunks[i] for i in ranked_indices[:5]]
-                top_scores = [scores[i] for i in ranked_indices[:5]]
-            else:
-                top_chunks = []
-                top_scores = []
-
-            
-            RELEVANCE_THRESHOLD = 0.0
-            best_score = top_scores[0] if top_scores else float("-inf")
-            is_relevant = best_score >= RELEVANCE_THRESHOLD
-
-            retrieved_context = ""
-            citations = []
-            if is_relevant:
-                for rank_counter, chunk in enumerate(top_chunks, 1):
-                    meta = chunk["metadata"]
-                    retrieved_context += f"\n[Document Context {rank_counter}]\nFile: {meta['filename']} | Page: {meta['page']}\nContent: {chunk['text']}\n"
-                    citations.append(f"Page {meta['page']} of {meta['filename']}")
-
-            #gemini...the part i imputed gemini api key in the terminal and it worked sha...added the env file already too
-            if is_relevant and retrieved_context:
-                system_instruction = (
-                    "You are an expert academic professor and teaching assistant. Your job is to answer the user's current question "
-                    "by fully leveraging, summarizing, and explaining the facts found within the provided Document Context. "
-                    "Be insightful, structure your response clearly with bullet points where necessary, and reference details accurately. "
-                    "Use the provided Chat History Context to track follow-up conversational topics and pronouns smoothly."
-                )
-                
-                user_prompt = f"Chat History Context:\n{history_context}\n\nDocument Context:\n{retrieved_context}\n\nCurrent Question: {query}"
-                
-                try:
-                    response = client.models.generate_content(
-                        model='gemini-2.5-flash',
-                        contents=user_prompt,
-                        config={'system_instruction': system_instruction}
-                    )
-                    
-                    with st.chat_message("assistant"):
-                        st.markdown(response.text)
-                        #made it able to show the sources from the pdf and wikipedia and removed the duplicate
-                        if citations:
-                            st.markdown("---")
-                            st.markdown("** Sources Verified both your own and wikipedia:**")
-                            for citation in list(set(citations)):
-                                st.caption(f"• {citation}")
-                    
-                    st.session_state.messages.append({"role": "assistant", "content": response.text})
-                    
-                except Exception as e:
-                    st.error(f"API Error: {e}")
-            else:
-                with st.spinner("Not in your course material Derin's checking Wikipedia for you sha..."):
-                    wiki_result = wikipedia_search(query)
-
-                if wiki_result:
-                    fallback_system_instruction = (
-                        "You are a helpful academic assistant. The user's question could not be "
-                        "answered from their course material, so you have been given a Wikipedia "
-                        "summary instead. Answer the user's question using ONLY the Wikipedia "
-                        "content provided below. Be clear and concise. "
-                        "Use the provided Chat History Context to track follow-up conversational "
-                        "topics and pronouns smoothly."
-                    )
-
-                    fallback_prompt = (
-                        f"Chat History Context:\n{history_context}\n\n"
-                        f"Wikipedia Article: {wiki_result['title']}\n"
-                        f"Content: {wiki_result['extract']}\n\n"
-                        f"Current Question: {query}"
-                    )
-
-                    try:
-                        response = client.models.generate_content(
-                            model='gemini-2.5-flash',
-                            contents=fallback_prompt,
-                            config={'system_instruction': fallback_system_instruction}
-                        )
-
-                        with st.chat_message("assistant"):
-                            st.warning(
-                                f"i didn't find it in your course material — "
-                                f"Derin helped you to get it from Wikipedia, you should thank him."
-                            )
-                            st.markdown(response.text)
-                            st.markdown("---")
-                            st.markdown("**🌐 Source (not from your file sha):**")
-                            st.caption(f"• [{wiki_result['title']}]({wiki_result['url']})")
-
-                        st.session_state.messages.append({
-                            "role": "assistant",
-                            "content": (
-                                f"* So... it's not in your course material but this is from Wikipedia.*\n\n"
-                                f"{response.text}\n\n"
-                                f"Source: [{wiki_result['title']}]({wiki_result['url']})"
-                            )
-                        })
-
-                    except Exception as e:
-                        st.error(f"API Error: {e}")
-                else:
-                    with st.chat_message("assistant"):
-                        st.warning(
-                            f"omo e no dey your pdf neither is it in Wikipedia sha sha sha, Derin no fit find am for you."
-                        )
+    tutor = Tutor(genai.Client(), GEMINI_MODEL, search_notes, calculate, wikipedia_search)
+    with st.chat_message("assistant"):
+        try:
+            with st.spinner("Chill, Derin is working it out for you..."):
+                answer = tutor.ask(query, st.session_state.messages[-4:])
+        except Exception as error:
+            st.error(f"API Error: {error}")
+        else:
+            reply = {"role": "assistant", "content": answer.text,
+                     "steps": answer.steps, "sources": answer.sources}
+            st.markdown(reply["content"])
+            show_extras(reply)
+            # Saved together, so a failed question never leaves a half turn behind.
+            st.session_state.messages += [{"role": "user", "content": query}, reply]

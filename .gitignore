@@ -1,2 +1,6 @@
 __pycache__/
 .DS_Store
+.venv/
+venv/
+.env
+.pytest_cache/

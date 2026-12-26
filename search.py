@@ -3,11 +3,12 @@ import numpy as np
 import faiss
 from sentence_transformers import SentenceTransformer
 from google import genai
-from extract import extract_and_chunk_all
+from config import EMBEDDING_MODEL, GEMINI_MODEL
+from extract import describe, extract_and_chunk_all
 
 def main():
 
-    print("Extracting and chunking PDF documents...")
+    print("Extracting and chunking course documents...")
     chunks_dataset = extract_and_chunk_all()
     if not chunks_dataset:
         print("No chunks found.")
@@ -16,7 +17,7 @@ def main():
     texts = [item["text"] for item in chunks_dataset]
     
     print("\nLoading embedding model...")
-    model = SentenceTransformer("all-MiniLM-L6-v2")
+    model = SentenceTransformer(EMBEDDING_MODEL)
     embeddings = model.encode(texts, convert_to_numpy=True)
     
     dimension = embeddings.shape[1] 
@@ -32,7 +33,7 @@ def main():
     print("="*50)
     
     while True:
-        query = input("\Today's Question Derin or is it derin's friend: ")
+        query = input("\nToday's Question Derin or is it derin's friend: ")
         if query.lower() == 'exit':
             break
             
@@ -47,15 +48,14 @@ def main():
             if match_idx == -1:
                 continue
             matched_chunk = chunks_dataset[match_idx]
-            meta = matched_chunk["metadata"]
             
 
             retrieved_context += f"\n[Document Context {rank+1}]\n"
-            retrieved_context += f"Course: {meta['course']} | File: {meta['filename']} | Page: {meta['page']}\n"
+            retrieved_context += f"{describe(matched_chunk)}\n"
             retrieved_context += f"Content: {matched_chunk['text']}\n"
             
  
-            citations.append(f"Page {meta['page']} of {meta['filename']} ({meta['course']})")
+            citations.append(describe(matched_chunk))
             
         # 4. Construct the RAG System Prompt
         system_instruction = (
@@ -74,11 +74,11 @@ User Question: {query}
 Answer the question thoroughly based on the context above.
 """
 
-        # 5. Generate Answer using gemini-2.5-flash
+        # 5. Generate Answer with Gemini
         print("\nThinking...")
         try:
             response = client.models.generate_content(
-                model='gemini-2.5-flash',
+                model=GEMINI_MODEL,
                 contents=user_prompt,
                 config={'system_instruction': system_instruction}
             )

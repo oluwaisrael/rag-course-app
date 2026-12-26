@@ -1,0 +1,2 @@
+[server]
+maxUploadSize = 20  # MB, same as MAX_UPLOAD_MB in config.py

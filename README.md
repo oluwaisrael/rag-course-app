@@ -1,29 +1,58 @@
-# UniRAG: Advanced Layout-Aware Hybrid RAG System
+# UniRAG
 
-A production-grade Retrieval-Augmented Generation (RAG) application built with Python and Streamlit, fully containerized using Docker. This system implements a dual-index architecture with intelligent layout-aware document chunking and cross-encoder re-ranking to deliver highly precise context matching.
+An AI tutor for university courses. It searches your lecture notes, works out
+statistics questions with real calculations, and shows where each answer came from.
 
-## Architecture Overview
+## How it works
 
+```
+question → Gemini picks a tool → the tool runs → Gemini reads the result
+         → searches again, calculates, or answers with sources
+```
 
+| File | Job |
+|---|---|
+| `agent.py` | The loop above. Removes citations to sources that were never retrieved |
+| `solver.py` | Safe calculator: SciPy and SymPy behind a strict allow-list, in a separate process |
+| `retrieval.py` | FAISS (meaning) + BM25 (exact words), then cross-encoder re-ranking |
+| `extract.py` | Reads PDF, Word, Markdown and text files and splits them into chunks |
+| `app.py` | Streamlit page |
 
-* **Layout-Aware Document Ingestion:** Custom parsing pipeline that maintains document hierarchy and contextual proximity rather than naive character splitting.
-* **Dual-Index Hybrid Retrieval:** * **Dense Retrieval:** FAISS index utilizing semantic vector embeddings via `sentence-transformers`.
-* **Sparse Retrieval:** BM25 lexical keyword matching to capture exact terminology, course codes, and phrases.
-* **Cross-Encoder Re-ranking:** Merges and scores candidate chunks using a deep learning cross-encoder model to maximize relevance before context window delivery.
-* **LLM Generation:** Integrates with the Google GenAI SDK using Gemini models for grounded, factual reasoning.
+Uploaded files stay in the student's own session. They are not saved to disk or
+shown to other users. Passages found by a search are sent to the Gemini API.
 
-## Tech Stack
-* **Language & UI:** Python, Streamlit
-* **Vector Search & NLP:** FAISS, SentenceTransformers, Rank-BM25
-* **LLM API:** Google GenAI SDK (Gemini)
-* **DevOps & Containerization:** Docker (Multi-stage layer architecture optimized for ARM64/Apple Silicon CPU)
+## Run it
 
-## Getting Started with Docker
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+export GEMINI_API_KEY="your-key"
+streamlit run app.py
+```
 
-### Prerequisites
-* Docker Desktop installed
-* Gemini API Key
+To use another model: `export GEMINI_MODEL="gemini-3.5-flash-lite"`
 
-### Build the Image
+With Docker:
+
 ```bash
 docker build -t unirag-app .
+docker run -p 8501:8501 -e GEMINI_API_KEY="your-key" unirag-app
+```
+
+Put shared course files in `data/<COURSE_CODE>/`.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests use fake models, so they need no API key. They check the code, not how
+good the answers are.
+
+## Not done yet
+
+- Answer quality and retrieval accuracy have not been measured
+- Scanned PDFs and handwriting are not read
+- Mastery tracking and past-question practice
