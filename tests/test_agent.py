@@ -10,7 +10,7 @@ NOTE = {"text": "Drop ties in the sign test.",
 
 def tutor(turns, **changes):
     client = FakeClient(turns)
-    parts = {"search_notes": lambda q: [(NOTE, 2.0)], "calculate": calculate,
+    parts = {"search_notes": lambda q: [NOTE], "calculate": calculate,
              "search_wikipedia": lambda q: None, **changes}
     return Tutor(client, "fake", **parts), client
 
@@ -65,3 +65,17 @@ def test_empty_answer_is_an_error():
     agent, _ = tutor([text_turn("")])
     with pytest.raises(RuntimeError):
         agent.ask("q")
+
+
+def test_confidence_is_read_and_hidden():
+    agent, _ = tutor([text_turn("The answer is $$x$$\n\nCONFIDENCE: 85")])
+    answer = agent.ask("q")
+    assert (answer.text, answer.confidence) == ("The answer is $$x$$", 85)
+    agent, _ = tutor([text_turn("It is 0.18.\n**CONFIDENCE: 70%**")])
+    answer = agent.ask("q")
+    assert (answer.text, answer.confidence) == ("It is 0.18.", 70)
+
+
+def test_run_reports_steps_as_they_happen():
+    agent, _ = tutor([call_turn(("search_notes", {"query": "x"})), text_turn("Done.")])
+    assert [kind for kind, _ in agent.run("q")] == ["step", "answer"]

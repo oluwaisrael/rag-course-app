@@ -220,7 +220,8 @@ def calculate(code):
     try:
         done = subprocess.run(
             [sys.executable, "-I", __file__],
-            input=code, capture_output=True, text=True,
+            # -I ignores the usual library settings, so pass the folders ourselves.
+            input=json.dumps({"code": code, "path": sys.path}), capture_output=True, text=True,
             timeout=TIMEOUT_SECONDS, env={"PATH": "/usr/bin:/bin", "OPENBLAS_NUM_THREADS": "1"},
         )
     except subprocess.TimeoutExpired:
@@ -243,7 +244,9 @@ def _limit_memory():
 if __name__ == "__main__":
     _limit_memory()
     try:
-        reply = {"output": evaluate(sys.stdin.read())}
+        job = json.loads(sys.stdin.read())
+        sys.path += [folder for folder in job["path"] if folder and folder not in sys.path]
+        reply = {"output": evaluate(job["code"])}
     except Exception as error:  # reported back to the model so it can fix its code
         reply = {"error": f"{type(error).__name__}: {error}"[:500]}
     print(json.dumps(reply))

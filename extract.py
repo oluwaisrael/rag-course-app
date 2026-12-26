@@ -61,7 +61,7 @@ def read_file(source, filename, course):
     extension = os.path.splitext(filename)[1].lower()
     if extension == ".pdf":
         with pdfplumber.open(source) as pdf:
-            pages = [(number, page.extract_text() or "")
+            pages = [(number, page.extract_text(x_tolerance_ratio=0.15) or "")
                      for number, page in enumerate(pdf.pages, start=1)]
     elif extension == ".docx":
         pages = [(None, _read_docx(source))]

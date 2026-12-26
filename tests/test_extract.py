@@ -36,3 +36,8 @@ def test_every_course_file_in_the_repo_is_read():
     assert names == {"pdf", "docx", "md"}
     assert all((c["metadata"]["page"] is not None) == c["metadata"]["filename"].endswith("pdf")
                for c in chunks)
+
+
+def test_pdf_words_are_not_glued_together():
+    text = " ".join(c["text"] for c in extract_and_chunk_all())
+    assert "The Insurance Market" in text and "TheInsuranceMarket" not in text

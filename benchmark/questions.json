@@ -1,0 +1,1316 @@
+{
+ "version": 1,
+ "status": "Drafted with AI and checked by computation. Not yet reviewed by a lecturer.",
+ "courses": {
+  "STA311": "Probability III",
+  "STA323": "Non-Parametric Statistics",
+  "STA321": "Statistical Inference III",
+  "INS220": "Insurance"
+ },
+ "questions": [
+  {
+   "id": "sta311-01",
+   "course": "STA311",
+   "topic": "Conditional probability",
+   "question": "P(A) = 0.5, P(B) = 0.4 and P(B|A) = 0.6. What is P(A and B)?",
+   "options": [
+    {
+     "text": "0.30"
+    },
+    {
+     "text": "0.90",
+     "mistake": "You added P(A) and P(B). Adding is for 'or', and even then the overlap must be removed."
+    },
+    {
+     "text": "0.60",
+     "mistake": "You gave P(B|A) itself. That is the chance of B once A has already happened."
+    },
+    {
+     "text": "0.20",
+     "mistake": "You multiplied P(A) by P(B). That only works when A and B are independent, and here P(B|A) is not equal to P(B)."
+    }
+   ],
+   "answer": 0,
+   "explanation": "P(A and B) = P(A) × P(B|A) = 0.5 × 0.6 = 0.30.",
+   "check": {
+    "code": "0.5*0.6",
+    "expected": 0.3
+   }
+  },
+  {
+   "id": "sta311-02",
+   "course": "STA311",
+   "topic": "Conditional probability",
+   "question": "1% of people have a disease. A test catches 90% of people who have it, and wrongly flags 5% of people who don't. Someone tests positive. What is the chance they have the disease?",
+   "options": [
+    {
+     "text": "0.95",
+     "mistake": "That is P(negative | no disease). It says nothing directly about people who tested positive."
+    },
+    {
+     "text": "About 0.154"
+    },
+    {
+     "text": "0.009",
+     "mistake": "That is P(disease and positive). You still need to divide by P(positive)."
+    },
+    {
+     "text": "0.90",
+     "mistake": "You swapped the condition. 0.90 is P(positive | disease), but the question asks for P(disease | positive)."
+    }
+   ],
+   "answer": 1,
+   "explanation": "Bayes: 0.01 × 0.9 = 0.009 are true positives and 0.99 × 0.05 = 0.0495 are false positives. 0.009 / (0.009 + 0.0495) ≈ 0.154.",
+   "check": {
+    "code": "0.009/(0.009+0.99*0.05)",
+    "expected": 0.153846
+   }
+  },
+  {
+   "id": "sta311-03",
+   "course": "STA311",
+   "topic": "Conditional probability",
+   "question": "Box 1 has 3 red and 2 blue balls. Box 2 has 1 red and 4 blue. You pick a box at random, then a ball. What is P(red)?",
+   "options": [
+    {
+     "text": "0.80",
+     "mistake": "You added 0.6 and 0.2 without weighting each by the chance of picking that box."
+    },
+    {
+     "text": "0.12",
+     "mistake": "You multiplied 0.6 by 0.2. That is the chance of red from both boxes, but only one box is used."
+    },
+    {
+     "text": "0.60",
+     "mistake": "You used Box 1 only. Box 2 is picked half the time."
+    },
+    {
+     "text": "0.40"
+    }
+   ],
+   "answer": 3,
+   "explanation": "Total probability: 0.5 × 3/5 + 0.5 × 1/5 = 0.40.",
+   "check": {
+    "code": "0.5*3/5+0.5*1/5",
+    "expected": 0.4
+   }
+  },
+  {
+   "id": "sta311-04",
+   "course": "STA311",
+   "topic": "Joint distributions",
+   "question": "f(x, y) = c(x + y) for 0 < x < 1 and 0 < y < 1, and 0 elsewhere. What is c?",
+   "options": [
+    {
+     "text": "1"
+    },
+    {
+     "text": "1/2",
+     "mistake": "You found the integral of one term and used it as c. The full integral must equal 1."
+    },
+    {
+     "text": "4",
+     "mistake": "That is the constant for f = cxy, where the terms multiply instead of add."
+    },
+    {
+     "text": "2",
+     "mistake": "You integrated only one of the two terms. Both x and y contribute 1/2."
+    }
+   ],
+   "answer": 0,
+   "explanation": "The integral of x + y over the unit square is 1/2 + 1/2 = 1, so c = 1.",
+   "check": {
+    "code": "x, y = symbols('x y')\n1/integrate(x+y,(x,0,1),(y,0,1))",
+    "expected": 1
+   }
+  },
+  {
+   "id": "sta311-05",
+   "course": "STA311",
+   "topic": "Joint distributions",
+   "question": "f(x, y) = x + y on the unit square. What is the marginal density of X?",
+   "options": [
+    {
+     "text": "x + y",
+     "mistake": "That is still the joint density. The marginal of X cannot contain y."
+    },
+    {
+     "text": "1",
+     "mistake": "You integrated over both variables. That gives the total probability, not a marginal."
+    },
+    {
+     "text": "x + 1/2"
+    },
+    {
+     "text": "y + 1/2",
+     "mistake": "You integrated out x. To get the marginal of X, integrate out y."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Integrate out y from 0 to 1: xy + y²/2 becomes x + 1/2."
+  },
+  {
+   "id": "sta311-06",
+   "course": "STA311",
+   "topic": "Joint distributions",
+   "question": "f(x, y) = x + y on the unit square. What is P(X + Y < 1)?",
+   "options": [
+    {
+     "text": "1/2",
+     "mistake": "You used the area of the triangle. That only works for a uniform density, and this one is larger away from the origin."
+    },
+    {
+     "text": "1/3"
+    },
+    {
+     "text": "2/3",
+     "mistake": "That is P(X + Y > 1), the other side of the line."
+    },
+    {
+     "text": "1",
+     "mistake": "You integrated over the whole square. The limit for y must be 1 − x."
+    }
+   ],
+   "answer": 1,
+   "explanation": "Integrate x + y with y from 0 to 1 − x, then x from 0 to 1. The result is 1/3.",
+   "check": {
+    "code": "x, y = symbols('x y')\nintegrate(x+y,(y,0,1-x),(x,0,1))",
+    "expected": 0.3333333333333333
+   }
+  },
+  {
+   "id": "sta311-07",
+   "course": "STA311",
+   "topic": "Joint distributions",
+   "question": "f(x, y) = x + y on the unit square. Are X and Y independent?",
+   "options": [
+    {
+     "text": "Yes, because the marginals have the same form",
+     "mistake": "Identical marginals mean X and Y have the same distribution. That is a different idea from independence."
+    },
+    {
+     "text": "No, because f(x, y) is not f(x) × f(y)"
+    },
+    {
+     "text": "Yes, because the region is a rectangle",
+     "mistake": "A rectangular region is needed for independence, but it isn't enough. The density must also factor."
+    },
+    {
+     "text": "It can't be known without more data",
+     "mistake": "The joint density tells you everything about X and Y, so you can check it directly."
+    }
+   ],
+   "answer": 1,
+   "explanation": "(x + 1/2)(y + 1/2) is not equal to x + y, so they are dependent."
+  },
+  {
+   "id": "sta311-08",
+   "course": "STA311",
+   "topic": "Expectation and variance",
+   "question": "f(x, y) = x + y on the unit square, with E(X) = E(Y) = 7/12 and E(XY) = 1/3. What is Cov(X, Y)?",
+   "options": [
+    {
+     "text": "0",
+     "mistake": "You assumed independence. This density does not factor."
+    },
+    {
+     "text": "−1/144"
+    },
+    {
+     "text": "1/3",
+     "mistake": "You stopped at E(XY). Covariance also subtracts E(X)E(Y)."
+    },
+    {
+     "text": "1/144",
+     "mistake": "You subtracted the wrong way round. It is E(XY) − E(X)E(Y)."
+    }
+   ],
+   "answer": 1,
+   "explanation": "1/3 − (7/12)² = 48/144 − 49/144 = −1/144.",
+   "check": {
+    "code": "Rational(1,3)-Rational(7,12)**2",
+    "expected": -0.006944444444444444
+   }
+  },
+  {
+   "id": "sta311-09",
+   "course": "STA311",
+   "topic": "Expectation and variance",
+   "question": "X and Y are independent with Var(X) = 4 and Var(Y) = 9. What is Var(2X − 3Y)?",
+   "options": [
+    {
+     "text": "13",
+     "mistake": "You ignored the constants 2 and 3."
+    },
+    {
+     "text": "35",
+     "mistake": "You didn't square the constants. Var(aX) = a²Var(X)."
+    },
+    {
+     "text": "−65",
+     "mistake": "You subtracted the variances. Variances of independent variables always add, and a variance can't be negative."
+    },
+    {
+     "text": "97"
+    }
+   ],
+   "answer": 3,
+   "explanation": "2² × 4 + (−3)² × 9 = 16 + 81 = 97.",
+   "check": {
+    "code": "2**2*4+(-3)**2*9",
+    "expected": 97
+   }
+  },
+  {
+   "id": "sta311-10",
+   "course": "STA311",
+   "topic": "Expectation and variance",
+   "question": "Var(X) = 4, Var(Y) = 9 and Cov(X, Y) = 2. What is Var(X + Y)?",
+   "options": [
+    {
+     "text": "13",
+     "mistake": "You left out the covariance. That is only allowed when it is zero."
+    },
+    {
+     "text": "9",
+     "mistake": "You subtracted 2Cov(X, Y). The minus sign is for Var(X − Y)."
+    },
+    {
+     "text": "15",
+     "mistake": "You added the covariance once. It appears twice."
+    },
+    {
+     "text": "17"
+    }
+   ],
+   "answer": 3,
+   "explanation": "Var(X) + Var(Y) + 2Cov(X, Y) = 4 + 9 + 4 = 17.",
+   "check": {
+    "code": "4+9+2*2",
+    "expected": 17
+   }
+  },
+  {
+   "id": "sta311-11",
+   "course": "STA311",
+   "topic": "Expectation and variance",
+   "question": "P(X=0,Y=0) = 0.1, P(X=0,Y=1) = 0.2, P(X=1,Y=0) = 0.3, P(X=1,Y=1) = 0.4. What is E(Y | X = 1)?",
+   "options": [
+    {
+     "text": "0.6",
+     "mistake": "That is E(Y) over everything. You ignored the condition X = 1."
+    },
+    {
+     "text": "0.7",
+     "mistake": "That is P(X = 1), the number to divide by."
+    },
+    {
+     "text": "0.4",
+     "mistake": "You used the joint probability without dividing by P(X = 1)."
+    },
+    {
+     "text": "4/7"
+    }
+   ],
+   "answer": 3,
+   "explanation": "P(X = 1) = 0.7, so E(Y | X = 1) = 1 × 0.4 / 0.7 = 4/7.",
+   "check": {
+    "code": "0.4/0.7",
+    "expected": 0.5714285714285714
+   }
+  },
+  {
+   "id": "sta311-12",
+   "course": "STA311",
+   "topic": "Limit theorems",
+   "question": "A population has mean 50 and standard deviation 10. For a sample of 25, what is P(sample mean > 52), using the central limit theorem?",
+   "options": [
+    {
+     "text": "About 0.159"
+    },
+    {
+     "text": "About 0.309",
+     "mistake": "You used σ²/n = 4 as the standard deviation. Take the square root first."
+    },
+    {
+     "text": "About 0.421",
+     "mistake": "You used σ = 10. The spread of a sample mean is σ/√n = 2."
+    },
+    {
+     "text": "About 0.841",
+     "mistake": "That is P(sample mean < 52), the other tail."
+    }
+   ],
+   "answer": 0,
+   "explanation": "z = (52 − 50) / (10/5) = 1 and P(Z > 1) ≈ 0.159.",
+   "check": {
+    "code": "1-normal_cdf(52,50,10/5)",
+    "expected": 0.158655
+   }
+  },
+  {
+   "id": "sta311-13",
+   "course": "STA311",
+   "topic": "Limit theorems",
+   "question": "For any distribution with a finite variance, what does Chebyshev's inequality say about P(|X − μ| ≥ 3σ)?",
+   "options": [
+    {
+     "text": "It is about 0.003",
+     "mistake": "That is the normal distribution's value. Chebyshev works for every distribution, so it is looser."
+    },
+    {
+     "text": "It is at most 1/3",
+     "mistake": "The bound is 1/k², so k must be squared."
+    },
+    {
+     "text": "It is at least 8/9",
+     "mistake": "That is the bound for staying within 3σ, not for going outside it."
+    },
+    {
+     "text": "It is at most 1/9"
+    }
+   ],
+   "answer": 3,
+   "explanation": "P(|X − μ| ≥ kσ) ≤ 1/k². With k = 3 the bound is 1/9.",
+   "check": {
+    "code": "Rational(1,3**2)",
+    "expected": 0.1111111111111111
+   }
+  },
+  {
+   "id": "sta311-14",
+   "course": "STA311",
+   "topic": "Expectation and variance",
+   "question": "Cov(X, Y) = 0. Which statement is always true?",
+   "options": [
+    {
+     "text": "X and Y have no linear relationship"
+    },
+    {
+     "text": "E(XY) = 0",
+     "mistake": "Zero covariance means E(XY) = E(X)E(Y), which need not be zero."
+    },
+    {
+     "text": "X and Y have no relationship at all",
+     "mistake": "Covariance only measures straight-line relationships. A curved one can still be there."
+    },
+    {
+     "text": "X and Y are independent",
+     "mistake": "Independence gives zero covariance, but not the other way round. Try Y = X² with X symmetric about 0."
+    }
+   ],
+   "answer": 0,
+   "explanation": "Covariance only picks up linear association, so zero covariance rules out just that."
+  },
+  {
+   "id": "sta323-01",
+   "course": "STA323",
+   "topic": "Sign test",
+   "question": "Test whether the median is 5 (two-sided sign test) with 6, 7, 4, 8, 6, 9, 5, 7, 3, 8. What is the p-value?",
+   "options": [
+    {
+     "text": "About 0.109",
+     "mistake": "You counted the 5 as a plus. A value equal to the median is dropped."
+    },
+    {
+     "text": "About 0.180"
+    },
+    {
+     "text": "About 0.344",
+     "mistake": "You counted the 5 as a minus. A value equal to the median is dropped."
+    },
+    {
+     "text": "About 0.090",
+     "mistake": "That is one tail. The question is two-sided, so double it."
+    }
+   ],
+   "answer": 1,
+   "explanation": "7 above, 2 below, 1 tie dropped, so n = 9. 2 × P(X ≥ 7) = 2 × 46/512 ≈ 0.180.",
+   "check": {
+    "code": "s = sign_test([6,7,4,8,6,9,5,7,3,8],5)\ns[3]",
+    "expected": 0.179688
+   }
+  },
+  {
+   "id": "sta323-02",
+   "course": "STA323",
+   "topic": "Sign test",
+   "question": "In a sign test for the median, what do you do with a value exactly equal to the hypothesised median?",
+   "options": [
+    {
+     "text": "Count it as half a plus and half a minus",
+     "mistake": "That isn't the standard sign test, and it no longer follows a binomial with whole counts."
+    },
+    {
+     "text": "Drop it and reduce n by 1"
+    },
+    {
+     "text": "Count it as a plus",
+     "mistake": "That tilts the test towards 'above' without any evidence."
+    },
+    {
+     "text": "Drop it but keep n the same",
+     "mistake": "n must be the number of signs you actually counted, or the binomial is wrong."
+    }
+   ],
+   "answer": 1,
+   "explanation": "A tie has no sign, so it carries no information about the direction."
+  },
+  {
+   "id": "sta323-03",
+   "course": "STA323",
+   "topic": "Sign test",
+   "question": "Under the null hypothesis, what distribution does the number of plus signs follow in a sign test with n non-zero signs?",
+   "options": [
+    {
+     "text": "Uniform on 0 to n",
+     "mistake": "Middle counts are much more likely than extreme ones."
+    },
+    {
+     "text": "Binomial(n, 0.5)"
+    },
+    {
+     "text": "Binomial(n, 0.05)",
+     "mistake": "0.05 is the usual significance level, not the chance of a plus sign."
+    },
+    {
+     "text": "Normal(0, 1)",
+     "mistake": "A standardised version is roughly normal for large n, but the exact distribution is binomial."
+    }
+   ],
+   "answer": 1,
+   "explanation": "If the median is right, each value is above or below it with chance 0.5."
+  },
+  {
+   "id": "sta323-04",
+   "course": "STA323",
+   "topic": "Sign test",
+   "question": "A sign test gives 8 plus signs and 2 minus signs. What is the p-value for the alternative 'median is greater'?",
+   "options": [
+    {
+     "text": "56/1024 ≈ 0.055"
+    },
+    {
+     "text": "1013/1024 ≈ 0.989",
+     "mistake": "That is P(X ≤ 8), the wrong tail."
+    },
+    {
+     "text": "112/1024 ≈ 0.109",
+     "mistake": "You doubled it. This alternative is one-sided."
+    },
+    {
+     "text": "45/1024 ≈ 0.044",
+     "mistake": "That is P(X = 8) only. A p-value includes results at least as extreme, so add 9 and 10."
+    }
+   ],
+   "answer": 0,
+   "explanation": "P(X ≥ 8) = (45 + 10 + 1)/1024 = 56/1024.",
+   "check": {
+    "code": "1-binom_cdf(7,10,0.5)",
+    "expected": 0.0546875
+   }
+  },
+  {
+   "id": "sta323-05",
+   "course": "STA323",
+   "topic": "Signed-rank test",
+   "question": "The differences are 3, −1, 3 and 5. In a Wilcoxon signed-rank test, what rank does each 3 get?",
+   "options": [
+    {
+     "text": "5",
+     "mistake": "You added ranks 2 and 3. Tied values take the average."
+    },
+    {
+     "text": "2",
+     "mistake": "Tied values share the average of their ranks. They don't both take the lowest."
+    },
+    {
+     "text": "2.5"
+    },
+    {
+     "text": "3",
+     "mistake": "Tied values share the average of their ranks. They don't both take the highest."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Absolute values 1, 3, 3, 5: the 3s take ranks 2 and 3, so each gets 2.5.",
+   "check": {
+    "code": "rank([3,1,3,5])[0]",
+    "expected": 2.5
+   }
+  },
+  {
+   "id": "sta323-06",
+   "course": "STA323",
+   "topic": "Signed-rank test",
+   "question": "The differences are 4, −1, 3, −2 and 5. What is W+, the sum of the positive ranks?",
+   "options": [
+    {
+     "text": "9",
+     "mistake": "You subtracted the negative ranks. W+ just leaves them out."
+    },
+    {
+     "text": "15",
+     "mistake": "That is the sum of all the ranks. Only the positive differences count."
+    },
+    {
+     "text": "3",
+     "mistake": "That is W−, the sum of the negative ranks."
+    },
+    {
+     "text": "12"
+    }
+   ],
+   "answer": 3,
+   "explanation": "The positive differences 3, 4 and 5 have ranks 3, 4 and 5. Their sum is 12.",
+   "check": {
+    "code": "d = [4,-1,3,-2,5]\nr = rank([abs(v) for v in d])\nsum([r[i] for i in range(5) if d[i] > 0])",
+    "expected": 12
+   }
+  },
+  {
+   "id": "sta323-07",
+   "course": "STA323",
+   "topic": "Signed-rank test",
+   "question": "With 8 non-zero differences, what is the largest possible value of W+?",
+   "options": [
+    {
+     "text": "36"
+    },
+    {
+     "text": "64",
+     "mistake": "That is n². The ranks add up to n(n + 1)/2."
+    },
+    {
+     "text": "8",
+     "mistake": "That is the largest single rank, not the sum."
+    },
+    {
+     "text": "28",
+     "mistake": "That is n(n − 1)/2, the number of pairs."
+    }
+   ],
+   "answer": 0,
+   "explanation": "If every difference is positive, W+ = 1 + 2 + … + 8 = 8 × 9 / 2 = 36.",
+   "check": {
+    "code": "sum(range(1,9))",
+    "expected": 36
+   }
+  },
+  {
+   "id": "sta323-08",
+   "course": "STA323",
+   "topic": "Signed-rank test",
+   "question": "What does the Wilcoxon signed-rank test assume that the sign test does not?",
+   "options": [
+    {
+     "text": "The differences are normally distributed",
+     "mistake": "That is the paired t-test. Avoiding normality is the reason to use a rank test."
+    },
+    {
+     "text": "The two samples are independent",
+     "mistake": "Signed-rank is for paired data, so the samples are linked."
+    },
+    {
+     "text": "The differences are symmetric about the median"
+    },
+    {
+     "text": "The sample size is at least 30",
+     "mistake": "It has exact tables for small samples, so there is no such rule."
+    }
+   ],
+   "answer": 2,
+   "explanation": "It uses the sizes of the differences, and comparing sizes on both sides only makes sense with symmetry."
+  },
+  {
+   "id": "sta323-09",
+   "course": "STA323",
+   "topic": "Rank-sum test",
+   "question": "Group A: 12, 15, 18. Group B: 10, 11, 14. What is the Mann-Whitney U for group A?",
+   "options": [
+    {
+     "text": "8"
+    },
+    {
+     "text": "1",
+     "mistake": "That is U for group B. The two U values add up to 9."
+    },
+    {
+     "text": "9",
+     "mistake": "That is the maximum, n₁ × n₂. It would need every A value to beat every B value, but 12 is below 14."
+    },
+    {
+     "text": "14",
+     "mistake": "That is the rank sum of A. Subtract n(n + 1)/2 = 6."
+    }
+   ],
+   "answer": 0,
+   "explanation": "Ranks of A are 3, 5 and 6, which sum to 14. U = 14 − 6 = 8.",
+   "check": {
+    "code": "sum([1 if a > b else 0 for a in [12,15,18] for b in [10,11,14]])",
+    "expected": 8
+   }
+  },
+  {
+   "id": "sta323-10",
+   "course": "STA323",
+   "topic": "Rank-sum test",
+   "question": "The same 12 students are tested before and after a tutorial. The data are skewed. Which test fits best?",
+   "options": [
+    {
+     "text": "Kruskal-Wallis test",
+     "mistake": "That compares three or more independent groups."
+    },
+    {
+     "text": "Two-sample t-test",
+     "mistake": "That needs independent groups and roughly normal data. You have neither."
+    },
+    {
+     "text": "Wilcoxon signed-rank test"
+    },
+    {
+     "text": "Mann-Whitney test",
+     "mistake": "That is for two separate groups. Here each student gives a linked pair."
+    }
+   ],
+   "answer": 2,
+   "explanation": "The scores are paired by student, so work with the 12 differences."
+  },
+  {
+   "id": "sta323-11",
+   "course": "STA323",
+   "topic": "Kruskal-Wallis and Spearman",
+   "question": "A Kruskal-Wallis test compares 4 groups of 6 students. How many degrees of freedom does the chi-square approximation use?",
+   "options": [
+    {
+     "text": "20",
+     "mistake": "That is N − k, the within-groups value from ANOVA."
+    },
+    {
+     "text": "23",
+     "mistake": "That is the total sample size minus 1."
+    },
+    {
+     "text": "3"
+    },
+    {
+     "text": "4",
+     "mistake": "Use the number of groups minus 1."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Degrees of freedom = k − 1 = 4 − 1 = 3.",
+   "check": {
+    "code": "4-1",
+    "expected": 3
+   }
+  },
+  {
+   "id": "sta323-12",
+   "course": "STA323",
+   "topic": "Kruskal-Wallis and Spearman",
+   "question": "For n = 5 pairs with no ties, the squared rank differences sum to 8. What is Spearman's rank correlation?",
+   "options": [
+    {
+     "text": "0.616",
+     "mistake": "You divided by n³. The formula uses n(n² − 1)."
+    },
+    {
+     "text": "0.93",
+     "mistake": "You left out the 6 in the formula."
+    },
+    {
+     "text": "0.6"
+    },
+    {
+     "text": "0.4",
+     "mistake": "You forgot to subtract from 1."
+    }
+   ],
+   "answer": 2,
+   "explanation": "1 − 6 × 8 / (5 × 24) = 1 − 0.4 = 0.6.",
+   "check": {
+    "code": "1-6*8/(5*(5**2-1))",
+    "expected": 0.6
+   }
+  },
+  {
+   "id": "sta323-13",
+   "course": "STA323",
+   "topic": "Choosing and reading tests",
+   "question": "When is a non-parametric test the better choice?",
+   "options": [
+    {
+     "text": "A small sample from a clearly skewed population"
+    },
+    {
+     "text": "Only when the data are categorical",
+     "mistake": "Ranks need ordered data, and most of these tests work on numbers."
+    },
+    {
+     "text": "Whenever you want a smaller p-value",
+     "mistake": "Choose a test for its assumptions, never for the result you want."
+    },
+    {
+     "text": "A large sample from a normal population",
+     "mistake": "A t-test has more power here, so you'd lose information by using ranks."
+    }
+   ],
+   "answer": 0,
+   "explanation": "With few values and strong skew, the normality behind a t-test can't be trusted."
+  },
+  {
+   "id": "sta323-14",
+   "course": "STA323",
+   "topic": "Choosing and reading tests",
+   "question": "A sign test gives p = 0.18. At the 5% level, what should you conclude?",
+   "options": [
+    {
+     "text": "Reject the null hypothesis",
+     "mistake": "You reject when p is below 0.05, and 0.18 is above it."
+    },
+    {
+     "text": "The null hypothesis is true",
+     "mistake": "Not rejecting isn't proof. The sample may be too small to show a difference."
+    },
+    {
+     "text": "There is an 18% chance the null hypothesis is true",
+     "mistake": "A p-value assumes the null is true. It isn't the probability of the null."
+    },
+    {
+     "text": "There isn't enough evidence to reject the null hypothesis"
+    }
+   ],
+   "answer": 3,
+   "explanation": "0.18 > 0.05, so do not reject. Say 'not enough evidence', not 'proved'."
+  },
+  {
+   "id": "sta321-01",
+   "course": "STA321",
+   "topic": "Estimation",
+   "question": "An exponential sample has mean 4. What is the maximum likelihood estimate of the rate λ?",
+   "options": [
+    {
+     "text": "2",
+     "mistake": "You took the square root of the mean. The estimate is 1/x̄."
+    },
+    {
+     "text": "4",
+     "mistake": "That is the estimate of the mean. For the exponential, mean = 1/λ."
+    },
+    {
+     "text": "0.25"
+    },
+    {
+     "text": "0.0625",
+     "mistake": "You squared it. 1/x̄² estimates λ²."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Setting n/λ − Σx = 0 gives λ = 1/x̄ = 1/4.",
+   "check": {
+    "code": "1/4",
+    "expected": 0.25
+   }
+  },
+  {
+   "id": "sta321-02",
+   "course": "STA321",
+   "topic": "Estimation",
+   "question": "Why does the sample variance divide by n − 1 and not n?",
+   "options": [
+    {
+     "text": "It gives the maximum likelihood estimate",
+     "mistake": "For normal data the maximum likelihood estimate divides by n."
+    },
+    {
+     "text": "It makes the variance smaller",
+     "mistake": "Dividing by a smaller number makes it larger."
+    },
+    {
+     "text": "It makes the estimator unbiased"
+    },
+    {
+     "text": "One data point is always thrown away",
+     "mistake": "All n values are used. One degree of freedom goes on estimating the mean."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Using x̄ in place of μ makes the squares too small on average, and n − 1 corrects it exactly."
+  },
+  {
+   "id": "sta321-03",
+   "course": "STA321",
+   "topic": "Estimation",
+   "question": "An estimator has variance 4 and bias 3. What is its mean squared error?",
+   "options": [
+    {
+     "text": "13"
+    },
+    {
+     "text": "5",
+     "mistake": "You subtracted the variance from the squared bias. Both parts add to the error."
+    },
+    {
+     "text": "36",
+     "mistake": "You multiplied. The two parts add."
+    },
+    {
+     "text": "7",
+     "mistake": "You didn't square the bias."
+    }
+   ],
+   "answer": 0,
+   "explanation": "MSE = variance + bias² = 4 + 9 = 13.",
+   "check": {
+    "code": "4+3**2",
+    "expected": 13
+   }
+  },
+  {
+   "id": "sta321-04",
+   "course": "STA321",
+   "topic": "Confidence intervals",
+   "question": "n = 36, sample mean = 50 and known σ = 12. What is the 95% confidence interval for the mean?",
+   "options": [
+    {
+     "text": "50 ± 23.52",
+     "mistake": "You used σ. The standard error is σ/√n = 2."
+    },
+    {
+     "text": "50 ± 3.92"
+    },
+    {
+     "text": "50 ± 3.29",
+     "mistake": "You used 1.645, which gives a 90% interval."
+    },
+    {
+     "text": "50 ± 0.65",
+     "mistake": "You divided by n. Divide by √n."
+    }
+   ],
+   "answer": 1,
+   "explanation": "1.96 × 12/√36 = 1.96 × 2 = 3.92.",
+   "check": {
+    "code": "normal_ppf(0.975)*12/36**0.5",
+    "expected": 3.92
+   }
+  },
+  {
+   "id": "sta321-05",
+   "course": "STA321",
+   "topic": "Confidence intervals",
+   "question": "What does '95% confidence' mean for an interval?",
+   "options": [
+    {
+     "text": "The estimate is 95% accurate",
+     "mistake": "Confidence isn't a measure of accuracy. A 95% interval can be very wide."
+    },
+    {
+     "text": "95% of the data lie in the interval",
+     "mistake": "The interval is about a parameter, not about individual values."
+    },
+    {
+     "text": "There is a 95% chance the true value is in this interval",
+     "mistake": "The true value is fixed, so this one interval either has it or doesn't. The 95% describes the method."
+    },
+    {
+     "text": "About 95% of intervals made this way would contain the true value"
+    }
+   ],
+   "answer": 3,
+   "explanation": "The 95% is the long-run success rate of the procedure."
+  },
+  {
+   "id": "sta321-06",
+   "course": "STA321",
+   "topic": "Hypothesis tests",
+   "question": "What is a Type I error?",
+   "options": [
+    {
+     "text": "Rejecting a null hypothesis that is false",
+     "mistake": "That is the correct decision."
+    },
+    {
+     "text": "Failing to reject a null hypothesis that is false",
+     "mistake": "That is a Type II error."
+    },
+    {
+     "text": "Rejecting a null hypothesis that is true"
+    },
+    {
+     "text": "Choosing the wrong test",
+     "mistake": "That is a mistake in method. Type I and II errors can happen even with the right test."
+    }
+   ],
+   "answer": 2,
+   "explanation": "It is a false alarm, and its probability is the significance level α."
+  },
+  {
+   "id": "sta321-07",
+   "course": "STA321",
+   "topic": "Hypothesis tests",
+   "question": "The probability of a Type II error is 0.2. What is the power of the test?",
+   "options": [
+    {
+     "text": "0.95",
+     "mistake": "That is 1 − α for α = 0.05. Power is 1 − β."
+    },
+    {
+     "text": "0.05",
+     "mistake": "That is a common significance level. Power depends on β."
+    },
+    {
+     "text": "0.20",
+     "mistake": "That is β, the chance of missing a real effect. Power is 1 − β."
+    },
+    {
+     "text": "0.80"
+    }
+   ],
+   "answer": 3,
+   "explanation": "Power = 1 − β = 1 − 0.2 = 0.8.",
+   "check": {
+    "code": "1-0.2",
+    "expected": 0.8
+   }
+  },
+  {
+   "id": "sta321-08",
+   "course": "STA321",
+   "topic": "Hypothesis tests",
+   "question": "According to the Neyman-Pearson lemma, how do you build the most powerful test of one simple hypothesis against another?",
+   "options": [
+    {
+     "text": "Reject when the prior probability of the null is small",
+     "mistake": "The lemma doesn't use priors. That is a Bayesian idea."
+    },
+    {
+     "text": "Reject when the likelihood ratio L₀/L₁ is small"
+    },
+    {
+     "text": "Reject when the sample mean is large",
+     "mistake": "That is sometimes the form it takes, but only for certain distributions and alternatives."
+    },
+    {
+     "text": "Reject when the likelihood ratio L₀/L₁ is large",
+     "mistake": "A large ratio means the data support the null, so you'd reject at the wrong time."
+    }
+   ],
+   "answer": 1,
+   "explanation": "A small L₀/L₁ means the data are much more likely under the alternative."
+  },
+  {
+   "id": "ins220-01",
+   "course": "INS220",
+   "topic": "Insurable interest",
+   "question": "When must insurable interest exist in property insurance?",
+   "options": [
+    {
+     "text": "At the start of the policy and at the time of loss"
+    },
+    {
+     "text": "At any one point during the policy",
+     "mistake": "Property insurance is indemnity, so the interest at the time of loss sets what is paid."
+    },
+    {
+     "text": "Only at the start of the policy",
+     "mistake": "That is the rule for life insurance."
+    },
+    {
+     "text": "Only at the time of loss",
+     "mistake": "That is the rule for marine insurance."
+    }
+   ],
+   "answer": 0,
+   "explanation": "It is needed at both points because the payment depends on the actual financial loss."
+  },
+  {
+   "id": "ins220-02",
+   "course": "INS220",
+   "topic": "Insurable interest",
+   "question": "A woman insures her husband's life. They later divorce, and then he dies. According to the notes, can she still claim?",
+   "options": [
+    {
+     "text": "Yes, the interest only had to exist when the policy began"
+    },
+    {
+     "text": "No, the interest ended with the divorce",
+     "mistake": "That would be the rule for property. Life insurance only checks at the start."
+    },
+    {
+     "text": "Yes, but only for funeral costs",
+     "mistake": "That limit in the notes is about insuring parents and grandparents."
+    },
+    {
+     "text": "Only if she had remarried",
+     "mistake": "Remarriage has nothing to do with insurable interest."
+    }
+   ],
+   "answer": 0,
+   "explanation": "Life insurance is a valued policy, not a contract of indemnity."
+  },
+  {
+   "id": "ins220-03",
+   "course": "INS220",
+   "topic": "Insurable interest",
+   "question": "When must insurable interest exist in marine insurance?",
+   "options": [
+    {
+     "text": "At the time of loss"
+    },
+    {
+     "text": "Both at the start and at the time of loss",
+     "mistake": "That is property insurance."
+    },
+    {
+     "text": "Only at the start of the policy",
+     "mistake": "That is life insurance. Marine cover can begin before you own the goods."
+    },
+    {
+     "text": "It is never required",
+     "mistake": "Without it the contract would be a gamble. It is needed when the loss happens."
+    }
+   ],
+   "answer": 0,
+   "explanation": "A trader can insure goods before owning them, but must have the interest when they are lost."
+  },
+  {
+   "id": "ins220-04",
+   "course": "INS220",
+   "topic": "Insurable interest",
+   "question": "Why can a dry cleaner insure customers' clothes?",
+   "options": [
+    {
+     "text": "It may be legally liable if they are damaged in its care"
+    },
+    {
+     "text": "The customer named it as beneficiary",
+     "mistake": "No beneficiary is involved. The interest comes from possible liability."
+    },
+    {
+     "text": "It owns the clothes while they are in the shop",
+     "mistake": "Holding goods doesn't make you the owner. A bailee only looks after them."
+    },
+    {
+     "text": "Anyone can insure any property",
+     "mistake": "Without a recognised financial interest, the insurer won't pay."
+    }
+   ],
+   "answer": 0,
+   "explanation": "The dry cleaner is a bailee, and possible legal liability creates an insurable interest."
+  },
+  {
+   "id": "ins220-05",
+   "course": "INS220",
+   "topic": "Indemnity",
+   "question": "A claim is ₦90,000 and the policy excess is ₦50,000. How much does the insurer pay?",
+   "options": [
+    {
+     "text": "₦0",
+     "mistake": "That mixes it up with a franchise, where nothing is paid below the limit. This claim is above it anyway."
+    },
+    {
+     "text": "₦50,000",
+     "mistake": "That is the part the insured pays."
+    },
+    {
+     "text": "₦40,000"
+    },
+    {
+     "text": "₦90,000",
+     "mistake": "You ignored the excess. The insured bears the first ₦50,000."
+    }
+   ],
+   "answer": 2,
+   "explanation": "The insurer pays the amount above the excess: 90,000 − 50,000 = ₦40,000.",
+   "check": {
+    "code": "90000-50000",
+    "expected": 40000
+   }
+  },
+  {
+   "id": "ins220-06",
+   "course": "INS220",
+   "topic": "Indemnity",
+   "question": "A policy has a franchise of ₦50,000. The loss is ₦70,000. How much does the insurer pay?",
+   "options": [
+    {
+     "text": "₦20,000",
+     "mistake": "That is how an excess works. Once a loss passes a franchise, it is paid in full."
+    },
+    {
+     "text": "₦70,000"
+    },
+    {
+     "text": "₦50,000",
+     "mistake": "The franchise is a threshold, not the payment."
+    },
+    {
+     "text": "₦0",
+     "mistake": "Nothing is paid only when the loss is below the franchise."
+    }
+   ],
+   "answer": 1,
+   "explanation": "Below a franchise the insured bears everything. Above it, the insurer pays the whole loss.",
+   "check": {
+    "code": "70000",
+    "expected": 70000
+   }
+  },
+  {
+   "id": "ins220-07",
+   "course": "INS220",
+   "topic": "Indemnity",
+   "question": "Property worth ₦10m is insured for ₦6m. A fire causes a ₦2m loss. With the average condition, how much is paid?",
+   "options": [
+    {
+     "text": "₦0.8m",
+     "mistake": "That is the share the owner bears."
+    },
+    {
+     "text": "₦2m",
+     "mistake": "You ignored the under-insurance. The owner shares the loss."
+    },
+    {
+     "text": "₦1.2m"
+    },
+    {
+     "text": "₦6m",
+     "mistake": "That is the sum insured, the most that could ever be paid."
+    }
+   ],
+   "answer": 2,
+   "explanation": "Sum insured ÷ value × loss = 6/10 × 2m = ₦1.2m.",
+   "check": {
+    "code": "6/10*2",
+    "expected": 1.2
+   }
+  },
+  {
+   "id": "ins220-08",
+   "course": "INS220",
+   "topic": "Indemnity",
+   "question": "Which class of insurance is not a contract of indemnity?",
+   "options": [
+    {
+     "text": "Motor insurance",
+     "mistake": "It restores the insured to the position before the loss, which is indemnity."
+    },
+    {
+     "text": "Fire insurance",
+     "mistake": "It pays the actual financial loss, which is indemnity."
+    },
+    {
+     "text": "Marine insurance",
+     "mistake": "It pays for an actual financial loss, which is indemnity."
+    },
+    {
+     "text": "Life insurance"
+    }
+   ],
+   "answer": 3,
+   "explanation": "A life can't be priced as a loss, so the policy pays an agreed value."
+  },
+  {
+   "id": "ins220-09",
+   "course": "INS220",
+   "topic": "Insurance market",
+   "question": "An insurer passes part of a large risk to another insurer. What is this called?",
+   "options": [
+    {
+     "text": "Captive insurance",
+     "mistake": "That is a subsidiary set up to insure its own parent company."
+    },
+    {
+     "text": "Reinsurance"
+    },
+    {
+     "text": "Average",
+     "mistake": "That is the rule for sharing a loss when property is under-insured."
+    },
+    {
+     "text": "Self-insurance",
+     "mistake": "That is a company setting its own funds aside for losses."
+    }
+   ],
+   "answer": 1,
+   "explanation": "Reinsurance is insurance for insurers when a risk is too big for one company."
+  },
+  {
+   "id": "ins220-10",
+   "course": "INS220",
+   "topic": "Insurance market",
+   "question": "Who owns a mutual insurance company?",
+   "options": [
+    {
+     "text": "Its policyholders"
+    },
+    {
+     "text": "Its shareholders",
+     "mistake": "That is a proprietary company. A mutual has no stockholders."
+    },
+    {
+     "text": "Its parent company",
+     "mistake": "That is a captive."
+    },
+    {
+     "text": "The government",
+     "mistake": "That is a state-owned company."
+    }
+   ],
+   "answer": 0,
+   "explanation": "In a mutual, the people insured are also the owners and vote for the board."
+  },
+  {
+   "id": "ins220-11",
+   "course": "INS220",
+   "topic": "Insurance market",
+   "question": "A large oil company sets up its own subsidiary to insure its risks. What is the subsidiary?",
+   "options": [
+    {
+     "text": "A mutual company",
+     "mistake": "A mutual is owned by its policyholders, not by one parent."
+    },
+    {
+     "text": "A reinsurer",
+     "mistake": "A reinsurer covers other insurance companies."
+    },
+    {
+     "text": "A composite company",
+     "mistake": "A composite sells both life and non-life insurance to the public."
+    },
+    {
+     "text": "A captive insurer"
+    }
+   ],
+   "answer": 3,
+   "explanation": "A captive is formed by a parent company to underwrite some of its own risks."
+  },
+  {
+   "id": "ins220-12",
+   "course": "INS220",
+   "topic": "Insurance market",
+   "question": "According to the notes, whom does an insurance broker act for, and who pays the commission?",
+   "options": [
+    {
+     "text": "Acts for the insured, paid by the insurer"
+    },
+    {
+     "text": "Acts for the insurer, paid by the insured",
+     "mistake": "Both parts are the wrong way round."
+    },
+    {
+     "text": "Acts for the insurer, paid by the insurer",
+     "mistake": "That describes an insurance agent."
+    },
+    {
+     "text": "Acts for the insured, paid by the insured",
+     "mistake": "The first part is right, but the commission comes out of the premium and is paid by the insurer."
+    }
+   ],
+   "answer": 0,
+   "explanation": "A broker is the insured's agent, but the insurer pays the brokerage out of the premium."
+  }
+ ]
+}

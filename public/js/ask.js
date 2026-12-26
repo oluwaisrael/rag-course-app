@@ -1,0 +1,169 @@
+import { el, getJSON, prose } from "./dom.js";
+import { addFile, files, removeFile, save, state } from "./store.js";
+
+const STARTERS = [
+  "Explain insurable interest with a simple example",
+  "Test if the median is 5 using the sign test: 6, 7, 4, 8, 6, 9, 5, 7, 3, 8",
+  "f(x, y) = x + y on the unit square. Find the covariance of X and Y",
+];
+const DID = { search_notes: "Searched your notes", calculate: "Calculated", search_wikipedia: "Checked Wikipedia" };
+let busy = false;
+
+export function askPage(status) {
+  const page = el("div", { class: "ask" });
+  const thread = el("div", { class: "thread", "aria-live": "polite" });
+  const box = el("textarea", { rows: 1, maxlength: 4000, "aria-label": "Your question", placeholder: "Ask anything from your course" });
+  const send = el("button", { class: "main-button", type: "submit" }, "Ask");
+  const picker = el("input", { type: "file", accept: ".pdf,.docx,.md,.txt", multiple: true, hidden: true });
+  const note = el("p", { class: "small soft", role: "status" });
+  const notes = el("div", { class: "notes", hidden: true });
+  const toggle = el("button", { type: "button", class: "text-button", "aria-expanded": "false", onclick: () => {
+    notes.hidden = !notes.hidden; toggle.setAttribute("aria-expanded", String(!notes.hidden));
+  } });
+  const starters = el("div", { class: "starters" }, STARTERS.map((text) =>
+    el("button", { type: "button", onclick: () => { box.value = text; grow(); box.focus(); } }, text)));
+  const fresh = el("button", { type: "button", class: "text-button", onclick: () => {
+    if (busy) return; state.thread = []; save(); draw();
+  } }, "New chat");
+
+  const form = el("form", { class: "composer", onsubmit: (event) => { event.preventDefault(); ask(); } },
+    box, el("div", { class: "row" },
+      el("button", { type: "button", class: "text-button", onclick: () => picker.click() }, "Add notes"), toggle, fresh, send),
+    notes, picker);
+
+  const grow = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; };
+  box.addEventListener("input", grow);
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask(); }
+  });
+  picker.addEventListener("change", async () => {
+    const chosen = [...picker.files]; picker.value = "";
+    for (const file of chosen) await upload(file);
+  });
+
+  async function upload(file) {
+    note.className = "small soft"; note.textContent = `Reading ${file.name}…`;
+    try {
+      if (file.size > 4_000_000) throw new Error(`${file.name} is over 4 MB. Split it or compress it first.`);
+      const body = new FormData(); body.append("file", file);
+      const read = await getJSON("/api/files", { method: "POST", body });
+      await addFile({ name: read.name, passages: read.passages });
+      state.off = state.off.filter((name) => name !== `Your uploads / ${read.name}`); save();
+      note.textContent = read.cut ? `${file.name} is long, so only the first part was added.` : `${file.name} added.`;
+    } catch (error) { note.className = "small problem"; note.textContent = error.message; }
+    drawNotes();
+  }
+
+  function drawNotes() {
+    const row = (id, label, remove) => el("label", {},
+      el("input", { type: "checkbox", checked: !state.off.includes(id), onchange: (event) => {
+        state.off = state.off.filter((x) => x !== id); if (!event.target.checked) state.off.push(id);
+        save(); drawNotes(); notes.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
+      }, "data-id": id }), el("span", {}, label), remove);
+    const mine = [...files.keys()].map((name) => row(`Your uploads / ${name}`, name,
+      el("button", { type: "button", class: "remove", onclick: async () => { await removeFile(name); drawNotes(); } }, "Remove")));
+    notes.replaceChildren(...mine, ...status.files.map((id) => row(id, id)));
+    const ids = [...[...files.keys()].map((n) => `Your uploads / ${n}`), ...status.files];
+    const on = ids.filter((id) => !state.off.includes(id)).length;
+    toggle.textContent = on === ids.length ? `All ${on} notes` : `${on} of ${ids.length} notes`;
+  }
+
+  function turn(question, answer) {
+    return el("article", { class: "turn" }, el("h2", {}, question), answer);
+  }
+
+  function draw() {
+    const isEmpty = !state.thread.length;
+    page.classList.toggle("empty", isEmpty); fresh.hidden = isEmpty;
+    thread.replaceChildren(...(isEmpty ? [el("h1", {}, "Oya, what are we revising?")]
+      : state.thread.map((t) => turn(t.question, answerBlock(t)))));
+    starters.hidden = !isEmpty;
+  }
+
+  async function ask() {
+    const question = box.value.trim();
+    if (!question || busy) return;
+    if (!status.ai) { note.className = "small problem"; note.textContent = "The tutor isn't connected yet. Practice, Mistakes and Exams all work now."; return; }
+    busy = true; send.disabled = true; note.textContent = "";
+    box.value = ""; grow();
+    const live = el("div", { class: "live" }, el("p", {}, "Thinking"));
+    if (!state.thread.length) { thread.replaceChildren(); page.classList.remove("empty"); starters.hidden = true; }
+    const article = turn(question, live);
+    thread.append(article); article.scrollIntoView({ block: "start" });
+    const steps = [];
+    try {
+      const reply = await request(question, (step) => {
+        steps.push(step);
+        live.replaceChildren(...steps.map((s) => el("p", {}, `${DID[s.tool] || s.tool}: ${s.input.split("\n")[0].slice(0, 90)}`)), el("p", {}, "Thinking"));
+      });
+      const done = { question, steps, ...reply };
+      state.thread = [...state.thread, done].slice(-20); save();
+      fresh.hidden = false;
+      live.replaceWith(answerBlock(done));
+    } catch (error) {
+      live.replaceWith(el("p", { class: "problem" }, error.message));
+      if (!box.value) { box.value = question; grow(); }
+    } finally { busy = false; send.disabled = false; }
+  }
+
+  async function request(question, onStep) {
+    const uploads = [...files.values()].filter((f) => !state.off.includes(`Your uploads / ${f.name}`));
+    const history = state.thread.slice(-2).flatMap((t) => [
+      { role: "user", content: t.question }, { role: "assistant", content: t.answer.slice(0, 20000) }]);
+    let reply;
+    try {
+      reply = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, history, uploads, files: status.files.filter((id) => !state.off.includes(id)) }) });
+    } catch { throw new Error("You seem to be offline. Check your connection and try again."); }
+    if (!reply.ok) {
+      const data = await reply.json().catch(() => ({}));
+      throw new Error(typeof data.detail === "string" ? data.detail : "The question couldn't be sent. Untick some notes and try again.");
+    }
+    const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+    let waiting = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      waiting += value || "";
+      const lines = waiting.split("\n"); waiting = lines.pop();
+      for (const text of lines.filter(Boolean)) {
+        const event = JSON.parse(text);
+        if (event.error) throw new Error(event.error);
+        if (event.answer) return event;
+        onStep(event.step);
+      }
+      if (done) throw new Error("The connection dropped before the answer arrived. Try again.");
+    }
+  }
+
+  page.append(thread, el("div", { class: "dock" }, form, note), starters);
+  draw(); drawNotes();
+  if (!status.ai) note.textContent = "The tutor isn't connected yet. Practice, Mistakes and Exams all work now.";
+  return page;
+}
+
+function answerBlock(turn) {
+  const text = prose(turn.answer);
+  const shown = el("div");
+  text.addEventListener("click", (event) => {
+    const chip = event.target.closest(".cite"); if (!chip) return;
+    const source = turn.sources.find((s) => s.label === chip.dataset.source); if (!source) return;
+    const wasOpen = chip.getAttribute("aria-expanded") === "true";
+    text.querySelectorAll(".cite").forEach((c) => c.setAttribute("aria-expanded", "false"));
+    shown.replaceChildren();
+    if (wasOpen) return;
+    chip.setAttribute("aria-expanded", "true");
+    shown.append(el("aside", { class: "source" }, el("h3", {}, source.title), el("p", { class: "small" }, source.text),
+      source.url && /^https:\/\//.test(source.url) && el("a", { class: "small", href: source.url, target: "_blank", rel: "noopener noreferrer" }, "Open on Wikipedia")));
+  });
+  const wiki = turn.sources.some((s) => s.kind === "wikipedia");
+  const sure = Number.isInteger(turn.confidence) && ` It says it's ${turn.confidence}% sure.`;
+  const steps = turn.steps.length === 1 ? "1 step" : `${turn.steps.length} steps`;
+  return el("div", {}, text, shown,
+    wiki && el("p", { class: "small soft after" }, "Part of this came from Wikipedia, not your notes."),
+    el("details", { class: "working" },
+      el("summary", {}, turn.steps.length ? `Answered in ${steps}.` : "Answered without searching.", sure || ""),
+      el("ol", {}, turn.steps.map((s) => el("li", {}, DID[s.tool] || s.tool, el("pre", {}, s.input),
+        s.output.error ? el("p", { class: "problem" }, `Didn't work: ${s.output.error}`)
+          : s.output.output ? el("pre", {}, s.output.output)
+          : el("p", {}, s.output.results?.length ? `Found ${s.output.results.length} passages` : "Found nothing"))))));
+}

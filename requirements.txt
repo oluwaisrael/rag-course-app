@@ -1,11 +1,8 @@
-torch
-sentence-transformers==3.0.1
-transformers<5
-streamlit>=1.40
+fastapi>=0.115
+python-multipart
 numpy
 scipy
 sympy
-faiss-cpu
 google-genai>=1.30
 rank-bm25
 pdfplumber

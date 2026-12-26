@@ -1,153 +1,223 @@
+"""The web server: a small JSON API, plus the pages in public/."""
+
+import hmac
 import io
-import os
+import json
+import logging
+import threading
+import time
+from collections import defaultdict, deque
+from pathlib import Path
 
-import streamlit as st
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from google import genai
-from sentence_transformers import CrossEncoder, SentenceTransformer
+from pydantic import BaseModel, Field
 
+import config
+import questions
+import whatsapp
 from agent import Tutor
-from config import EMBEDDING_MODEL, GEMINI_MODEL, MAX_CHUNKS, MAX_UPLOAD_MB, RERANKER_MODEL
-from extract import SUPPORTED, extract_and_chunk_all, read_file
-from retrieval import Library
+from extract import extract_and_chunk_all, file_id, read_file
+from retrieval import Embedder, Library, pack, unpack
 from solver import calculate
 from wiki_fallback import wikipedia_search
 
-st.set_page_config(page_title="Derin's Academic Assistant", layout="wide")
-
+log = logging.getLogger("unirag")
+app = FastAPI(title="UniRAG", docs_url=None, redoc_url=None, openapi_url=None)
+ROOT = Path(__file__).parent
 UPLOADS = "Your uploads"
-TOOL_NAMES = {
-    "search_notes": "Searched your notes",
-    "calculate": "Calculated",
-    "search_wikipedia": "Checked Wikipedia",
-}
+
+_course_library = None
+_lock = threading.Lock()
+_recent = defaultdict(deque)
 
 
-# Shared by everybody, so only the course files in data/ go in here.
-@st.cache_resource
-def load_models():
-    return SentenceTransformer(EMBEDDING_MODEL), CrossEncoder(RERANKER_MODEL)
+def embedder():
+    return Embedder(genai.Client()) if config.ai_ready() else None
 
 
-@st.cache_resource
-def load_course_library():
-    chunks = extract_and_chunk_all()
-    return Library.build(chunks, load_models()[0]) if chunks else None
+def try_embedding(action):
+    """Meaning search is a bonus. If Gemini is down, word search still works."""
+    try:
+        return action()
+    except Exception as error:
+        log.warning("Embedding failed, using word search only: %s", type(error).__name__)
+        return None
 
 
-def show_extras(message):
-    """The working and the exact source passages behind an answer."""
-    sources, steps = message.get("sources", []), message.get("steps", [])
-    if any(source["kind"] == "wikipedia" for source in sources):
-        st.warning("Some of this no dey your course material, Derin got it from Wikipedia sha.")
-    if steps:
-        with st.expander(f"How I got this ({len(steps)} steps)"):
-            for step in steps:
-                output = step["output"]
-                st.markdown(f"**{TOOL_NAMES.get(step['tool'], step['tool'])}**")
-                st.code(step["input"], language="python" if step["tool"] == "calculate" else None)
-                if "error" in output:
-                    st.caption(f"Didn't work: {output['error']}")
-                elif "output" in output:
-                    st.code(output["output"], language=None, wrap_lines=True)
+def course_library():
+    """Course files, read once per server and shared by everybody."""
+    global _course_library
+    with _lock:
+        lacks_vectors = _course_library and _course_library.chunks and _course_library.vectors[0] is None
+        if _course_library is None or (config.ai_ready() and lacks_vectors):
+            chunks = (_course_library.chunks if _course_library
+                      else extract_and_chunk_all(str(ROOT / "data")))
+            vectors = None
+            if chunks and config.ai_ready():
+                vectors = try_embedding(lambda: embedder().notes(chunks))
+            _course_library = Library(chunks, vectors)
+        return _course_library
+
+
+def limit(request: Request):
+    """Slows down one visitor. Each server counts on its own, so it's a brake, not a wall."""
+    who = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+    now, seen = time.monotonic(), _recent[who]
+    while seen and now - seen[0] > 60:
+        seen.popleft()
+    if len(seen) >= config.REQUESTS_PER_MINUTE:
+        raise HTTPException(429, "That's a lot of questions at once. Wait a minute and try again.")
+    seen.append(now)
+    if len(_recent) > 5000:
+        _recent.clear()
+
+
+@app.get("/api/status")
+def status():
+    chunks = course_library().chunks
+    return {"ai": config.ai_ready(), "files": sorted({file_id(c) for c in chunks}),
+            "whatsapp": whatsapp.settings() is not None}
+
+
+@app.get("/api/questions")
+def get_questions():
+    return JSONResponse(questions.BANK, headers={"Cache-Control": "public, s-maxage=3600"})
+
+
+@app.get("/api/results")
+def get_results():
+    return {"results": questions.results(), "questions": len(questions.BANK["questions"]),
+            "courses": len(questions.BANK["courses"]), "status": questions.BANK["status"]}
+
+
+@app.post("/api/files")
+def upload(request: Request, file: UploadFile):
+    """Reads a file and hands the passages back. Nothing is kept on the server."""
+    limit(request)
+    data = file.file.read(config.MAX_UPLOAD_BYTES + 1)
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "That file is over 4 MB. Split it or compress it first.")
+    try:
+        chunks = read_file(io.BytesIO(data), file.filename or "", UPLOADS)
+    except ValueError as error:
+        raise HTTPException(415, f"This file can't be read: {error}.") from None
+    except Exception:
+        raise HTTPException(422, "This file can't be opened. It may be damaged or locked.") from None
+    if not chunks:
+        raise HTTPException(422, "No text was found. If it's a scan or photo, it can't be read yet.")
+    kept = chunks[:config.MAX_UPLOAD_CHUNKS]
+    vectors = try_embedding(lambda: embedder().notes(kept)) if config.ai_ready() else None
+    return {
+        "name": file.filename, "cut": len(chunks) > len(kept),
+        "passages": [{"text": c["text"], "page": c["metadata"]["page"],
+                      "vector": pack(vectors[i]) if vectors is not None else None}
+                     for i, c in enumerate(kept)],
+    }
+
+
+class Passage(BaseModel):
+    text: str = Field(max_length=2000)
+    page: int | None = None
+    vector: str | None = Field(default=None, max_length=400)
+
+
+class Upload(BaseModel):
+    name: str = Field(max_length=300)
+    passages: list[Passage] = Field(max_length=config.MAX_UPLOAD_CHUNKS)
+
+
+class Message(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=20000)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    history: list[Message] = Field(default=[], max_length=6)
+    files: list[str] = Field(default=[], max_length=200)
+    uploads: list[Upload] = Field(default=[], max_length=30)
+
+
+def read_uploads(uploads):
+    chunks, vectors = [], []
+    for item in uploads:
+        for passage in item.passages:
+            chunks.append({"text": passage.text, "metadata": {
+                "course": UPLOADS, "filename": item.name, "page": passage.page}})
+            try:
+                vectors.append(unpack(passage.vector) if passage.vector else None)
+            except ValueError:
+                vectors.append(None)
+    if len(chunks) > config.MAX_QUESTION_CHUNKS:
+        raise HTTPException(413, "Too many uploaded notes at once. Untick some files and ask again.")
+    return Library(chunks, vectors)
+
+
+@app.post("/api/ask")
+def ask(request: Request, body: Question):
+    """Streams one JSON object per line: steps as they happen, then the answer."""
+    if not config.ai_ready():
+        raise HTTPException(503, "The tutor isn't connected yet. Practice and your exam plan still work.")
+    limit(request)
+    library = course_library().only(set(body.files)) + read_uploads(body.uploads)
+
+    def search_notes(query):
+        vector = try_embedding(lambda: embedder().query(query))
+        return library.search(query, vector)
+
+    tutor = Tutor(genai.Client(), config.GEMINI_MODEL, search_notes, calculate, wikipedia_search)
+
+    def stream():
+        try:
+            for kind, value in tutor.run(body.question, [m.model_dump() for m in body.history]):
+                if kind == "step":
+                    yield line({"step": value})
                 else:
-                    st.caption(f"{len(output['results'])} passages found")
-    if sources:
-        with st.expander(f"Sources ({len(sources)})"):
-            for source in sources:
-                st.markdown(f"**[{source['label']}] {source['title']}**")
-                if source["url"]:
-                    st.markdown(source["url"])
-                st.text(source["text"])
-
-
-embedder, reranker = load_models()
-library = load_course_library()
-
-# Uploads live in this student's session only: never on disk, never shared.
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-if "uploads" not in st.session_state:
-    st.session_state.uploads = {}
-
-st.sidebar.title(" These are Your Courses/Files man!")
-
-uploaded_files = st.sidebar.file_uploader(
-    "Upload your course materials (PDF, Word, Markdown or text):",
-    type=[extension.lstrip(".") for extension in SUPPORTED],
-    accept_multiple_files=True,
-)
-
-current = {}
-for uploaded in uploaded_files or []:
-    if uploaded.size > MAX_UPLOAD_MB * 1024 * 1024:
-        st.sidebar.error(f"{uploaded.name} is over {MAX_UPLOAD_MB}MB, abeg split it.")
-        continue
-    key = uploaded.file_id
-    if key not in st.session_state.uploads:
-        try:
-            with st.spinner(f"Reading {uploaded.name}..."):
-                chunks = read_file(io.BytesIO(uploaded.getvalue()), uploaded.name, UPLOADS)
-                if len(chunks) > MAX_CHUNKS:
-                    st.sidebar.warning(f"{uploaded.name} is very long, only the first part was read.")
-                    chunks = chunks[:MAX_CHUNKS]
-                st.session_state.uploads[key] = Library.build(chunks, embedder) if chunks else None
+                    yield line({"answer": value.text, "sources": value.sources,
+                                "confidence": value.confidence})
         except Exception as error:
-            st.sidebar.error(f"Couldn't read {uploaded.name}: {error}")
+            log.exception("Question failed")
+            busy = getattr(error, "code", None) == 429
+            yield line({"error": "The AI has reached its limit for now. Try again later." if busy
+                        else "The tutor couldn't answer that. Try again in a moment."})
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def line(data):
+    return json.dumps(data, ensure_ascii=False) + "\n"
+
+
+@app.get("/api/whatsapp")
+def whatsapp_check(request: Request):
+    """Meta calls this once, to prove the address is ours."""
+    setup, query = whatsapp.settings(), request.query_params
+    if (setup and query.get("hub.mode") == "subscribe" and hmac.compare_digest(
+            query.get("hub.verify_token", "").encode(), setup["WHATSAPP_VERIFY_TOKEN"].encode())):
+        return PlainTextResponse(query.get("hub.challenge", ""))
+    raise HTTPException(403)
+
+
+@app.post("/api/whatsapp")
+async def whatsapp_message(request: Request):
+    setup, body = whatsapp.settings(), await request.body()
+    if not setup or not whatsapp.genuine(
+            body, request.headers.get("x-hub-signature-256"), setup["WHATSAPP_APP_SECRET"]):
+        raise HTTPException(403)
+    for sender, text, tapped in whatsapp.incoming(json.loads(body)):
+        if not sender:
             continue
-    current[key] = st.session_state.uploads[key]
-    if current[key] is None:
-        st.sidebar.warning(f"No text found in {uploaded.name}. If it's a scan, I can't read it yet.")
-st.session_state.uploads = current  # a removed file is forgotten
-
-for extra in current.values():
-    if extra is not None:
-        library = library.plus(extra) if library else extra
-
-selected_files = set()
-if library:
-    st.sidebar.markdown("### Files to Search:")
-    for file in library.files:
-        if st.sidebar.checkbox(file, value=True, key=f"file_{file}"):
-            selected_files.add(file)
-    if not selected_files:
-        st.sidebar.warning("No file is ticked, so I'll only have Wikipedia and the calculator.")
-else:
-    st.sidebar.warning("Heyy you have to upload to get started!")
-
-if st.sidebar.button("DUMP YOUR CHATS!"):
-    st.session_state.messages = []
-    st.rerun()
-
-st.title("Derin made an ai assistant for you!!!")
-st.caption("Ask about your files, or give me a statistics question to solve.")
-
-if not os.environ.get("GEMINI_API_KEY"):
-    st.error("Missing Gemini API Key. Please export your key in the terminal before running.")
-    st.stop()
-
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
-        show_extras(message)
-
-if query := st.chat_input("Oya what's today's question"):
-    with st.chat_message("user"):
-        st.markdown(query)
-
-    def search_notes(text):
-        return library.search(text, embedder, reranker, files=selected_files) if library else []
-
-    tutor = Tutor(genai.Client(), GEMINI_MODEL, search_notes, calculate, wikipedia_search)
-    with st.chat_message("assistant"):
         try:
-            with st.spinner("Chill, Derin is working it out for you..."):
-                answer = tutor.ask(query, st.session_state.messages[-4:])
-        except Exception as error:
-            st.error(f"API Error: {error}")
-        else:
-            reply = {"role": "assistant", "content": answer.text,
-                     "steps": answer.steps, "sources": answer.sources}
-            st.markdown(reply["content"])
-            show_extras(reply)
-            # Saved together, so a failed question never leaves a half turn behind.
-            st.session_state.messages += [{"role": "user", "content": query}, reply]
+            for message in whatsapp.replies(text, tapped):
+                await run_in_threadpool(whatsapp.send, sender, message, setup)
+        except Exception as error:  # an error here would make Meta resend it for days
+            log.warning("WhatsApp reply failed: %s", type(error).__name__)
+    return {"ok": True}
+
+
+app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="pages")
