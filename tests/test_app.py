@@ -33,8 +33,8 @@ def lines(reply):
 
 def test_pages_and_data_load_without_a_key(web):
     assert "UniRAG" in web.get("/").text
-    status = web.get("/api/status").json()
-    assert status["ai"] is False and status["calculator"] is True
+    assert web.get("/api/status").json()["ai"] is False
+    assert web.get("/api/health").json() == {"calculator": True}
     assert len(web.get("/api/questions").json()["questions"]) == 48
     assert web.get("/api/results").status_code == 200
 

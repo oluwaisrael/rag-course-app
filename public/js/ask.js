@@ -9,7 +9,11 @@ const STARTERS = [
 const DID = { search_notes: "Searched your notes", calculate: "Calculated", search_wikipedia: "Checked Wikipedia" };
 let busy = false;
 
-export function askPage(status) {
+const OFFLINE = "The tutor isn't connected yet. Practice, Mistakes and Exams all work now.";
+
+// Shown at once. The list of course files arrives when the server answers.
+export function askPage(loading) {
+  let status = { ai: true, files: [] };
   const page = el("div", { class: "ask" });
   const thread = el("div", { class: "thread", "aria-live": "polite" });
   const box = el("textarea", { rows: 1, maxlength: 4000, "aria-label": "Your question", placeholder: "Ask anything from your course" });
@@ -65,6 +69,7 @@ export function askPage(status) {
     notes.replaceChildren(...mine, ...status.files.map((id) => row(id, id)));
     const ids = [...[...files.keys()].map((n) => `Your uploads / ${n}`), ...status.files];
     const on = ids.filter((id) => !state.off.includes(id)).length;
+    toggle.hidden = !ids.length;
     toggle.textContent = on === ids.length ? `All ${on} notes` : `${on} of ${ids.length} notes`;
   }
 
@@ -83,8 +88,9 @@ export function askPage(status) {
   async function ask() {
     const question = box.value.trim();
     if (!question || busy) return;
-    if (!status.ai) { note.className = "small problem"; note.textContent = "The tutor isn't connected yet. Practice, Mistakes and Exams all work now."; return; }
     busy = true; send.disabled = true; note.textContent = "";
+    await loading.catch(() => {});
+    if (!status.ai) { note.className = "small problem"; note.textContent = OFFLINE; busy = send.disabled = false; return; }
     box.value = ""; grow();
     const live = el("div", { class: "live" }, el("p", {}, "Thinking"));
     if (!state.thread.length) { thread.replaceChildren(); page.classList.remove("empty"); starters.hidden = true; }
@@ -137,7 +143,8 @@ export function askPage(status) {
 
   page.append(thread, el("div", { class: "dock" }, form, note), starters);
   draw(); drawNotes();
-  if (!status.ai) note.textContent = "The tutor isn't connected yet. Practice, Mistakes and Exams all work now.";
+  loading.then((found) => { status = found; drawNotes(); if (!status.ai) note.textContent = OFFLINE; })
+    .catch((error) => { note.className = "small problem"; note.textContent = error.message; });
   return page;
 }
 

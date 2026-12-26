@@ -10,7 +10,7 @@ const main = document.getElementById("main");
 const cache = {};
 const once = (url) => (cache[url] ??= getJSON(url).catch((error) => { delete cache[url]; throw error; }));
 const PAGES = {
-  ask: ["Ask", async () => askPage(await once("/api/status"))],
+  ask: ["Ask", async () => askPage(once("/api/status"))],
   practice: ["Practice", async (rest) => practicePage(await once("/api/questions"), refresh, rest)],
   mistakes: ["Mistakes", async () => mistakesPage(await once("/api/questions"), refresh)],
   exams: ["Exams", async () => examsPage(await once("/api/questions"), refresh)],
