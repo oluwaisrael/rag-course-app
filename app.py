@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections import defaultdict, deque
+from functools import cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
@@ -76,10 +77,16 @@ def limit(request: Request):
         _recent.clear()
 
 
+@cache
+def calculator_works():
+    """Checked once per server: it runs as a separate program, which some hosts block."""
+    return calculate("binom_pmf(1, 2, 0.5)").get("output", "").endswith("= 0.5")
+
+
 @app.get("/api/status")
 def status():
     chunks = course_library().chunks
-    return {"ai": config.ai_ready(), "files": sorted({file_id(c) for c in chunks}),
+    return {"ai": config.ai_ready(), "calculator": calculator_works(), "files": sorted({file_id(c) for c in chunks}),
             "whatsapp": whatsapp.settings() is not None}
 
 
