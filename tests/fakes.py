@@ -23,9 +23,11 @@ class FakeClient:
         self.turns, self.requests, self.models = list(turns), [], self
 
     def generate_content(self, *, model, contents, config):
-        self.requests.append({"contents": list(contents), "config": config})
-        return types.GenerateContentResponse(
-            candidates=[types.Candidate(content=self.turns.pop(0))])
+        self.requests.append({"model": model, "contents": list(contents), "config": config})
+        turn = self.turns.pop(0)
+        if isinstance(turn, Exception):
+            raise turn
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=turn)])
 
     def embed_content(self, *, model, contents, config):
         """Counts words into buckets: shared words mean closer vectors."""

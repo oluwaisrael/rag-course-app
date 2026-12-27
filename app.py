@@ -15,12 +15,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google import genai
+from google.genai import types
 from pydantic import BaseModel, Field
 
 import config
 import questions
 import whatsapp
-from agent import Tutor
+from agent import Tutor, is_busy
 from extract import extract_and_chunk_all, file_id, read_file
 from retrieval import Embedder, Library, pack, unpack
 from solver import calculate
@@ -36,8 +37,14 @@ _lock = threading.Lock()
 _recent = defaultdict(deque)
 
 
+def gemini():
+    """Fail fast: another model or word search takes over, so don't sit retrying."""
+    return genai.Client(http_options=types.HttpOptions(
+        timeout=config.MODEL_TIMEOUT_MS, retry_options=types.HttpRetryOptions(attempts=1)))
+
+
 def embedder():
-    return Embedder(genai.Client()) if config.ai_ready() else None
+    return Embedder(gemini()) if config.ai_ready() else None
 
 
 def try_embedding(action):
@@ -45,7 +52,7 @@ def try_embedding(action):
     try:
         return action()
     except Exception as error:
-        log.warning("Embedding failed, using word search only: %s", type(error).__name__)
+        log.warning("Embedding failed, using word search only: %s", str(error)[:300])
         return None
 
 
@@ -181,20 +188,24 @@ def ask(request: Request, body: Question):
         vector = try_embedding(lambda: embedder().query(query))
         return library.search(query, vector)
 
-    tutor = Tutor(genai.Client(), config.GEMINI_MODEL, search_notes, calculate, wikipedia_search)
+    tutor = Tutor(gemini(), [config.GEMINI_MODEL, *config.BACKUP_MODELS],
+                  search_notes, calculate, wikipedia_search)
 
     def stream():
         try:
             for kind, value in tutor.run(body.question, [m.model_dump() for m in body.history]):
                 if kind == "step":
                     yield line({"step": value})
+                elif kind == "restart":
+                    log.warning("%s is busy, trying the next model", value)
+                    yield line({"restart": True})
                 else:
                     yield line({"answer": value.text, "sources": value.sources,
                                 "confidence": value.confidence})
         except Exception as error:
-            log.exception("Question failed")
-            busy = getattr(error, "code", None) == 429
-            yield line({"error": "The AI has reached its limit for now. Try again later." if busy
+            log.error("Question failed: %s", str(error)[:500], exc_info=True)
+            yield line({"error": "Google's AI is busy or out of free use for now. Try again in a few minutes."
+                        if is_busy(error)
                         else "The tutor couldn't answer that. Try again in a moment."})
 
     return StreamingResponse(stream(), media_type="application/x-ndjson",

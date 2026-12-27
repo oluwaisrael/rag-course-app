@@ -99,7 +99,7 @@ export function askPage(loading) {
     const steps = [];
     try {
       const reply = await request(question, (step) => {
-        steps.push(step);
+        if (step) steps.push(step); else steps.length = 0; // null means it started again
         live.replaceChildren(...steps.map((s) => el("p", {}, `${DID[s.tool] || s.tool}: ${s.input.split("\n")[0].slice(0, 90)}`)), el("p", {}, "Thinking"));
       });
       const done = { question, steps, ...reply };
@@ -135,7 +135,7 @@ export function askPage(loading) {
         const event = JSON.parse(text);
         if (event.error) throw new Error(event.error);
         if (event.answer) return event;
-        onStep(event.step);
+        onStep(event.restart ? null : event.step);
       }
       if (done) throw new Error("The connection dropped before the answer arrived. Try again.");
     }

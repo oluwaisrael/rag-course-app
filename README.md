@@ -53,7 +53,7 @@ Shared course files go in `data/<COURSE_CODE>/`.
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | Ask, and search by meaning |
-| `GEMINI_MODEL` | Optional. Another Gemini model |
+| `GEMINI_MODEL` | Optional. The first model to try. Backups are in `config.py` |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | WhatsApp. The webhook address is `/api/whatsapp` |
 
 ## Measure it

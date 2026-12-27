@@ -3,6 +3,9 @@
 import os
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+# Tried in order when a model is overloaded or out of free quota.
+BACKUP_MODELS = [m for m in ("gemini-3.6-flash", "gemini-3.5-flash-lite") if m != GEMINI_MODEL]
+MODEL_TIMEOUT_MS = 40_000
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "gemini-embedding-2")
 EMBEDDING_SIZE = 256         # small vectors: quick to send, enough for lecture notes
 

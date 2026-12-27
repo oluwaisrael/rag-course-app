@@ -73,19 +73,29 @@ TOOLS = types.Tool(function_declarations=[
 ])
 
 
+BUSY_CODES = {429, 500, 503, 504}
+
+
+def is_busy(error):
+    """Overloaded, out of quota or too slow: worth trying another model."""
+    return getattr(error, "code", None) in BUSY_CODES or "Timeout" in type(error).__name__
+
+
 @dataclass
 class Answer:
     text: str
     steps: list = field(default_factory=list)    # {"tool", "input", "output"}
     sources: list = field(default_factory=list)  # {"label", "kind", "title", "text", "url"}
     confidence: int | None = None                # the model's own estimate, 0-100
+    model: str = ""
 
 
 class Tutor:
     def __init__(self, client, model, search_notes, calculate, search_wikipedia,
                  max_steps=MAX_AGENT_STEPS, tools=TOOLS, instruction=SYSTEM_INSTRUCTION):
+        """`model` is one name, or a list to try in order when one is busy."""
         self.client = client
-        self.model = model
+        self.models = [model] if isinstance(model, str) else list(model)
         self.max_steps = max_steps
         self.tools = tools
         self.instruction = instruction
@@ -102,8 +112,20 @@ class Tutor:
     def run(self, question, history=()):
         """
         Yields ("step", step) after each tool call, then ("answer", Answer).
+        Yields ("restart", model) if a busy model forces a fresh start: one
+        model can't pick up another model's half-finished conversation.
         `history` is earlier messages: {"role": "user"|"assistant", "content"}.
         """
+        for model in self.models:
+            try:
+                yield from self._run_with(model, question, history)
+                return
+            except Exception as error:
+                if model == self.models[-1] or not is_busy(error):
+                    raise
+            yield "restart", model
+
+    def _run_with(self, model, question, history):
         contents = [
             types.Content(role="user" if m["role"] == "user" else "model",
                           parts=[types.Part(text=m["content"])])
@@ -113,10 +135,10 @@ class Tutor:
         steps, sources = [], []
 
         for _ in range(self.max_steps):
-            content = self._generate(contents, tools_allowed=True)
+            content = self._generate(model, contents, tools_allowed=True)
             calls = [p.function_call for p in content.parts or [] if p.function_call]
             if not calls:
-                yield "answer", self._finish(content, steps, sources)
+                yield "answer", self._finish(content, steps, sources, model)
                 return
             # Sent back untouched: it carries signatures Gemini needs next turn.
             contents.append(content)
@@ -127,11 +149,12 @@ class Tutor:
             contents.append(types.Content(role="user", parts=results))
 
         # Out of steps: it must answer with what it has.
-        yield "answer", self._finish(self._generate(contents, tools_allowed=False), steps, sources)
+        content = self._generate(model, contents, tools_allowed=False)
+        yield "answer", self._finish(content, steps, sources, model)
 
-    def _generate(self, contents, tools_allowed):
+    def _generate(self, model, contents, tools_allowed):
         response = self.client.models.generate_content(
-            model=self.model,
+            model=model,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=self.instruction,
@@ -180,7 +203,7 @@ class Tutor:
         return {"results": [{"label": label, "from": page["title"], "text": page["extract"]}]}
 
     @staticmethod
-    def _finish(content, steps, sources):
+    def _finish(content, steps, sources, model):
         text = "".join(p.text for p in content.parts or [] if p.text and not p.thought).strip()
         if not text:
             raise RuntimeError("Gemini returned an empty answer. Try asking again.")
@@ -197,7 +220,7 @@ class Tutor:
         # Drops any citation to a source that was never actually retrieved.
         text = re.sub(r"\[S\d+(?:\s*,\s*S\d+)*\]", keep_real, text)
         cited = set(re.findall(r"\[(S\d+)\]", text))
-        return Answer(text, steps, [s for s in sources if s["label"] in cited], confidence)
+        return Answer(text, steps, [s for s in sources if s["label"] in cited], confidence, model)
 
 
 def _label(sources, kind, title, text, url=None):

@@ -4,6 +4,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from google.genai import errors
 
 import app as server
 from tests.fakes import FakeClient, call_turn, text_turn
@@ -22,7 +23,7 @@ def gemini(monkeypatch, web):
     def start(turns):
         client = FakeClient(turns)
         monkeypatch.setenv("GEMINI_API_KEY", "fake")
-        monkeypatch.setattr(server.genai, "Client", lambda: client)
+        monkeypatch.setattr(server.genai, "Client", lambda **options: client)
         return client
     return start
 
@@ -77,6 +78,21 @@ def test_uploads_work_without_a_key(web):
     ("a.txt", b"x" * 4_000_001, 413)])
 def test_bad_files_are_refused(web, name, data, code):
     assert web.post("/api/files", files={"file": (name, data)}).status_code == code
+
+
+def test_a_busy_model_is_replaced(web, gemini):
+    busy = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+    client = gemini([busy, text_turn("Backup here.")])
+    events = lines(web.post("/api/ask", json={"question": "hi"}))
+    assert events[0] == {"restart": True} and events[1]["answer"] == "Backup here."
+    assert [r["model"] for r in client.requests] == ["gemini-3.8-flash", "gemini-3.6-flash"]
+
+
+def test_all_models_busy_is_explained(web, gemini):
+    busy = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+    gemini([busy] * 3)
+    events = lines(web.post("/api/ask", json={"question": "hi"}))
+    assert "busy" in events[-1]["error"] and "overloaded" not in events[-1]["error"]
 
 
 def test_gemini_failure_does_not_leak_details(web, gemini):
