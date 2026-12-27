@@ -15,6 +15,7 @@ def web(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(server, "_course_library", None)
     server._recent.clear()
+    server._busy_at.clear()
     return TestClient(server.app)
 
 
@@ -82,10 +83,12 @@ def test_bad_files_are_refused(web, name, data, code):
 
 def test_a_busy_model_is_replaced(web, gemini):
     busy = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
-    client = gemini([busy, text_turn("Backup here.")])
+    client = gemini([busy, text_turn("Backup here."), text_turn("Again.")])
     events = lines(web.post("/api/ask", json={"question": "hi"}))
     assert events[0] == {"restart": True} and events[1]["answer"] == "Backup here."
-    assert [r["model"] for r in client.requests] == ["gemini-3.8-flash", "gemini-3.6-flash"]
+    web.post("/api/ask", json={"question": "hi"})  # goes straight to the one that worked
+    assert [r["model"] for r in client.requests] == [
+        "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.6-flash"]
 
 
 def test_all_models_busy_is_explained(web, gemini):

@@ -43,6 +43,13 @@ def test_stops_after_max_steps_and_must_answer():
     assert agent.ask("q").text == "Best I can do."
     mode = client.requests[-1]["config"].tool_config.function_calling_config.mode
     assert mode.value == "NONE"
+    assert "best answer" in client.requests[-1]["contents"][-1].parts[-1].text
+
+
+def test_a_silent_model_is_replaced():
+    client = FakeClient([text_turn(""), text_turn("Hello.")])
+    agent = Tutor(client, ["one", "two"], lambda q: [], calculate, lambda q: None)
+    assert agent.ask("q").model == "two"
 
 
 def test_broken_tool_is_reported_to_the_model():

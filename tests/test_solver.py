@@ -42,6 +42,15 @@ def test_variables_and_comprehensions():
     assert float(value(code)) == 8
 
 
+def test_generators_work():
+    assert value("d = [6, 4, 7]\nsum(1 for x in d if x > 5)") == "2"
+
+
+def test_refusals_say_what_to_do():
+    assert "not needed" in calculate("from scipy import stats")["error"]
+    assert "print is not available" in calculate("print(1)")["error"]
+
+
 def test_normal_critical_value():
     assert float(value("normal_ppf(0.975)")) == pytest.approx(1.959964, abs=1e-5)
 

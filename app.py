@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 import config
 import questions
 import whatsapp
-from agent import Tutor, is_busy
+from agent import Tutor, should_switch
 from extract import extract_and_chunk_all, file_id, read_file
 from retrieval import Embedder, Library, pack, unpack
 from solver import calculate
@@ -35,12 +35,19 @@ UPLOADS = "Your uploads"
 _course_library = None
 _lock = threading.Lock()
 _recent = defaultdict(deque)
+_busy_at = {}  # model name -> when it last let us down
 
 
 def gemini():
     """Fail fast: another model or word search takes over, so don't sit retrying."""
     return genai.Client(http_options=types.HttpOptions(
         timeout=config.MODEL_TIMEOUT_MS, retry_options=types.HttpRetryOptions(attempts=1)))
+
+
+def models():
+    """Usual order, but a model that was busy in the last 5 minutes goes last."""
+    names = [config.GEMINI_MODEL, *config.BACKUP_MODELS]
+    return sorted(names, key=lambda n: time.monotonic() - _busy_at.get(n, float("-inf")) < 300)
 
 
 def embedder():
@@ -188,8 +195,7 @@ def ask(request: Request, body: Question):
         vector = try_embedding(lambda: embedder().query(query))
         return library.search(query, vector)
 
-    tutor = Tutor(gemini(), [config.GEMINI_MODEL, *config.BACKUP_MODELS],
-                  search_notes, calculate, wikipedia_search)
+    tutor = Tutor(gemini(), models(), search_notes, calculate, wikipedia_search)
 
     def stream():
         try:
@@ -197,6 +203,7 @@ def ask(request: Request, body: Question):
                 if kind == "step":
                     yield line({"step": value})
                 elif kind == "restart":
+                    _busy_at[value] = time.monotonic()
                     log.warning("%s is busy, trying the next model", value)
                     yield line({"restart": True})
                 else:
@@ -205,7 +212,7 @@ def ask(request: Request, body: Question):
         except Exception as error:
             log.error("Question failed: %s", str(error)[:500], exc_info=True)
             yield line({"error": "Google's AI is busy or out of free use for now. Try again in a few minutes."
-                        if is_busy(error)
+                        if should_switch(error)
                         else "The tutor couldn't answer that. Try again in a moment."})
 
     return StreamingResponse(stream(), media_type="application/x-ndjson",

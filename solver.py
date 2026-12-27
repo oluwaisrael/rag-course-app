@@ -29,7 +29,7 @@ SYMBOL_NAMES = re.compile(r"[A-Za-z_]\w{0,15}([ ,]+[A-Za-z_]\w{0,15}){0,9}")
 
 ALLOWED_NODES = (
     ast.Module, ast.Expr, ast.Assign, ast.Name, ast.Load, ast.Store,
-    ast.Constant, ast.List, ast.Tuple, ast.ListComp, ast.comprehension,
+    ast.Constant, ast.List, ast.Tuple, ast.ListComp, ast.GeneratorExp, ast.comprehension,
     ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast.IfExp,
     ast.Call, ast.keyword, ast.Subscript, ast.Slice,
     ast.operator, ast.unaryop, ast.boolop, ast.cmpop,
@@ -159,12 +159,16 @@ def check(code):
     except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
         raise SolverError(f"could not read the code: {error}") from None
 
+    if any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in ast.walk(tree)):
+        raise SolverError("imports are not needed: call sign_test, binom_cdf and the others directly")
+
     allowed_text = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         if not isinstance(node.func, ast.Name) or node.func.id not in FUNCTION_NAMES:
-            raise SolverError("only the listed functions can be called")
+            name = node.func.id if isinstance(node.func, ast.Name) else ast.unparse(node.func)
+            raise SolverError(f"{name[:40]} is not available, use only the listed functions")
         if node.func.id == "symbols":
             for arg in node.args:
                 if (isinstance(arg, ast.Constant) and isinstance(arg.value, str)
