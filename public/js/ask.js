@@ -60,7 +60,7 @@ export function askPage(loading) {
     if (!data) return;
     preview.append(el("img", { src: `data:image/jpeg;base64,${data}`, alt: "Your photo" }),
       el("button", { type: "button", class: "text-button", onclick: () => setPhoto(null) }, "Remove photo"));
-    box.placeholder = "Add the question, or just press Ask to have it marked";
+    box.placeholder = "Question (optional)";
   }
 
   async function upload(file) {
