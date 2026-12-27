@@ -242,7 +242,7 @@ def make_quiz(request: Request, body: QuizRequest):
     except Exception as error:
         raise HTTPException(502, friendly(error)) from None
     if not made:
-        raise HTTPException(502, "No question passed the check against your notes. Try another topic.")
+        raise HTTPException(502, "No question passed the checks against your notes. Try another topic.")
     return {"questions": made}
 
 

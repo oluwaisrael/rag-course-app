@@ -8,7 +8,7 @@ statistics with a real calculator, and brings back the questions you got wrong.
 - **Ask:** an agent searches your notes, calculates, or checks Wikipedia, then answers with sources
 - **Mark my working:** photograph a handwritten solution and it finds the first line that goes wrong
 - **Practice:** 48 questions where every wrong option is linked to the mistake behind it
-- **Quiz from your notes:** writes questions for any course. Each must quote the notes, and the quote is checked
+- **Quiz from your notes:** writes questions for any course. Each must quote the notes, then survive a second pass where the AI sits the quiz blind
 - **Teach:** you explain a topic to a confused classmate, then see what you left out or got wrong
 - **Mistakes:** wrong answers come back after 1, 3, 7 and 16 days
 - **Exams:** a daily plan up to your exam date that favours your weak topics
@@ -29,7 +29,7 @@ question → Gemini picks a tool → the tool runs → Gemini reads the result
 | `solver.py` | Safe calculator: SciPy and SymPy behind a strict allow-list, in a separate process |
 | `retrieval.py` | Exact-word search (BM25) and meaning search (Gemini embeddings), joined by rank |
 | `extract.py` | Reads PDF, Word, Markdown and text files |
-| `quiz.py` | Writes questions from notes and throws away any whose quote isn't there |
+| `quiz.py` | Writes questions from notes and throws away any that fail the quote check or the blind check |
 | `teach.py` | The confused classmate, and the feedback |
 | `whatsapp.py` | The WhatsApp quiz |
 | `public/` | The pages: plain HTML, CSS and JavaScript, no build step |

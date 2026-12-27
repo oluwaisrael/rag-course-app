@@ -17,6 +17,14 @@ DRAFT = {"topic": "Ties", "question": "What happens to a tie?", "correct": "It i
 UPLOAD = [{"name": "a.md", "passages": [{"text": NOTE["text"]}]}]
 
 
+def right_letter():
+    return ["ABCD"[quiz.build(DRAFT, [NOTE])["answer"]]]
+
+
+def sat(accepted):
+    return json_turn({"answers": [{"question": 1, "accepted": accepted}]})
+
+
 def test_a_good_draft_becomes_a_question():
     q = quiz.build(DRAFT, [NOTE])
     assert q["options"][q["answer"]]["text"] == "It is dropped"
@@ -38,9 +46,16 @@ def test_bad_drafts_are_thrown_away(change):
 
 def test_quiz_keeps_only_proven_questions(web, gemini):  # noqa: F811
     invented = {**DRAFT, "question": "Made up?", "evidence": "this sentence is nowhere in the notes"}
-    gemini([json_turn({"questions": [invented, DRAFT, DRAFT]})])
+    gemini([json_turn({"questions": [invented, DRAFT, DRAFT]}), sat(right_letter())])
     reply = web.post("/api/quiz", json={"uploads": UPLOAD}).json()
     assert [q["question"] for q in reply["questions"]] == ["What happens to a tie?"]
+
+
+@pytest.mark.parametrize("accepted", [[], ["A", "B"], None])
+def test_unclear_questions_fail_the_blind_check(web, gemini, accepted):  # noqa: F811
+    wrong = [x for x in "ABCD" if x != right_letter()[0]][:1]
+    gemini([json_turn({"questions": [DRAFT]}), sat(wrong if accepted is None else accepted)])
+    assert web.post("/api/quiz", json={"uploads": UPLOAD}).status_code == 502
 
 
 def test_quiz_problems_are_explained(web, gemini):  # noqa: F811

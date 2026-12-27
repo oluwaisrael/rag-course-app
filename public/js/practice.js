@@ -32,10 +32,10 @@ export function practicePage(builtIn, refresh, wanted, loading) {
   }
   function maker() {
     const topic = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", "aria-label": "Topic" });
-    const button = el("button", { class: "main-button", type: "submit" }, "Make 5 questions");
+    const button = el("button", { class: "main-button", type: "submit" }, "Make questions");
     const note = el("p", { class: "small soft", role: "status" });
     return el("form", { class: "maker", onsubmit: async (event) => {
-      event.preventDefault(); button.disabled = true; note.className = "small soft"; note.textContent = "Reading your notes and writing questions…";
+      event.preventDefault(); button.disabled = true; note.className = "small soft"; note.textContent = "Reading your notes and writing questions. This takes about 10 seconds…";
       try {
         const { questions } = await post("/api/quiz", { topic: topic.value, count: 5, ...chosenNotes(await loading()) });
         const fresh = questions.filter((q) => !state.own.some((o) => o.id === q.id));
@@ -44,7 +44,7 @@ export function practicePage(builtIn, refresh, wanted, loading) {
       } catch (error) { note.className = "small problem"; note.textContent = error.message; }
       button.disabled = false;
     } }, el("h2", {}, state.own.length ? "Make more questions" : "Make a quiz from your notes"),
-      el("p", { class: "soft" }, "Works for any course. Every question has to quote your notes, or it's thrown away. Add files on the Ask page first."),
+      el("p", { class: "soft" }, "Works for any course. Each question must quote your notes and pass a second check, so you may get fewer than 5. Add files on the Ask page first."),
       el("label", {}, "Topic", topic), button, note);
   }
   function drawLevels() {
