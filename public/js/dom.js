@@ -33,6 +33,9 @@ export function prose(text) {
   return node;
 }
 
+export const post = (url, body) =>
+  getJSON(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
 export async function getJSON(url, options) {
   let reply;
   try { reply = await fetch(url, options); }

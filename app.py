@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 
 import config
 import questions
+import quiz
+import teach
 import whatsapp
 from agent import Tutor, should_switch
 from extract import extract_and_chunk_all, file_id, read_file
@@ -162,11 +164,14 @@ class Message(BaseModel):
     content: str = Field(max_length=20000)
 
 
-class Question(BaseModel):
-    question: str = Field(min_length=1, max_length=4000)
-    history: list[Message] = Field(default=[], max_length=6)
+class Notes(BaseModel):
     files: list[str] = Field(default=[], max_length=200)
     uploads: list[Upload] = Field(default=[], max_length=30)
+
+
+class Question(Notes):
+    question: str = Field(min_length=1, max_length=4000)
+    history: list[Message] = Field(default=[], max_length=6)
     photo: str | None = Field(default=None, max_length=config.MAX_PHOTO_BYTES * 4 // 3 + 4)
 
 
@@ -185,6 +190,75 @@ def read_uploads(uploads):
     return Library(chunks, vectors)
 
 
+class QuizRequest(Notes):
+    topic: str = Field(default="", max_length=200)
+    count: int = Field(default=5, ge=1, le=8)
+
+
+class TeachRequest(Notes):
+    topic: str = Field(min_length=1, max_length=200)
+    talk: list[Message] = Field(min_length=1, max_length=30)
+    finish: bool = False
+
+
+def library_for(notes):
+    return course_library().only(set(notes.files)) + read_uploads(notes.uploads)
+
+
+def search(library, query, top=5):
+    return library.search(query, try_embedding(lambda: embedder().query(query)), top=top)
+
+
+def need_ai(request):
+    if not config.ai_ready():
+        raise HTTPException(503, "The tutor isn't connected yet. Practice and your exam plan still work.")
+    limit(request)
+
+
+def note_busy(model):
+    _busy_at[model] = time.monotonic()
+    log.warning("%s is busy, trying the next model", model)
+
+
+def friendly(error):
+    """What the student sees. The real reason goes in the log."""
+    log.error("Gemini request failed: %s", str(error)[:500], exc_info=error)
+    if should_switch(error):
+        return "Google's AI is busy or out of free use for now. Try again in a few minutes."
+    return "The tutor couldn't answer that. Try again in a moment."
+
+
+@app.post("/api/quiz")
+def make_quiz(request: Request, body: QuizRequest):
+    need_ai(request)
+    library = library_for(body)
+    topic = body.topic.strip()
+    chunks = search(library, topic, top=quiz.PASSAGES) if topic else quiz.spread(library.chunks)
+    if not chunks:
+        raise HTTPException(422, f"Nothing about \"{topic}\" was found in your notes." if topic
+                            else "Add or tick some notes first.")
+    try:
+        made = quiz.make(gemini(), models(), chunks, body.count, note_busy)
+    except Exception as error:
+        raise HTTPException(502, friendly(error)) from None
+    if not made:
+        raise HTTPException(502, "No question passed the check against your notes. Try another topic.")
+    return {"questions": made}
+
+
+@app.post("/api/teach")
+def teach_back(request: Request, body: TeachRequest):
+    need_ai(request)
+    talk = [m.model_dump() for m in body.talk]
+    chunks = search(library_for(body), body.topic)
+    try:
+        if body.finish:
+            return {"report": teach.report(gemini(), models(), body.topic, talk, chunks, note_busy)}
+        return {"question": teach.next_question(gemini(), models(), body.topic, talk, chunks, note_busy)}
+    except Exception as error:
+        raise HTTPException(502, friendly(error)) from None
+
+
 def read_photo(text):
     if not text:
         return None
@@ -200,17 +274,10 @@ def read_photo(text):
 @app.post("/api/ask")
 def ask(request: Request, body: Question):
     """Streams one JSON object per line: steps as they happen, then the answer."""
-    if not config.ai_ready():
-        raise HTTPException(503, "The tutor isn't connected yet. Practice and your exam plan still work.")
-    limit(request)
+    need_ai(request)
     photo = read_photo(body.photo)
-    library = course_library().only(set(body.files)) + read_uploads(body.uploads)
-
-    def search_notes(query):
-        vector = try_embedding(lambda: embedder().query(query))
-        return library.search(query, vector)
-
-    tutor = Tutor(gemini(), models(), search_notes, calculate, wikipedia_search)
+    library = library_for(body)
+    tutor = Tutor(gemini(), models(), lambda query: search(library, query), calculate, wikipedia_search)
 
     def stream():
         try:
@@ -218,17 +285,13 @@ def ask(request: Request, body: Question):
                 if kind == "step":
                     yield line({"step": value})
                 elif kind == "restart":
-                    _busy_at[value] = time.monotonic()
-                    log.warning("%s is busy, trying the next model", value)
+                    note_busy(value)
                     yield line({"restart": True})
                 else:
                     yield line({"answer": value.text, "sources": value.sources,
                                 "confidence": value.confidence})
         except Exception as error:
-            log.error("Question failed: %s", str(error)[:500], exc_info=True)
-            yield line({"error": "Google's AI is busy or out of free use for now. Try again in a few minutes."
-                        if should_switch(error)
-                        else "The tutor couldn't answer that. Try again in a moment."})
+            yield line({"error": friendly(error)})
 
     return StreamingResponse(stream(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

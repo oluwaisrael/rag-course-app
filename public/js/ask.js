@@ -1,5 +1,5 @@
 import { el, getJSON, prose } from "./dom.js";
-import { addFile, files, removeFile, save, state } from "./store.js";
+import { addFile, chosenNotes, files, removeFile, save, state } from "./store.js";
 
 const STARTERS = [
   "Explain insurable interest with a simple example",
@@ -132,13 +132,12 @@ export function askPage(loading) {
   }
 
   async function request(question, sent, onStep) {
-    const uploads = [...files.values()].filter((f) => !state.off.includes(`Your uploads / ${f.name}`));
     const history = state.thread.slice(-2).flatMap((t) => [
       { role: "user", content: t.question }, { role: "assistant", content: t.answer.slice(0, 20000) }]);
     let reply;
     try {
       reply = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, photo: sent, history, uploads, files: status.files.filter((id) => !state.off.includes(id)) }) });
+        body: JSON.stringify({ question, photo: sent, history, ...chosenNotes(status) }) });
     } catch { throw new Error("You seem to be offline. Check your connection and try again."); }
     if (!reply.ok) {
       const data = await reply.json().catch(() => ({}));

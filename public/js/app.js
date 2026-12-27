@@ -3,6 +3,7 @@ import { el, getJSON } from "./dom.js";
 import { examsPage } from "./exams.js";
 import { mistakesPage, practicePage } from "./practice.js";
 import { resultsPage } from "./results.js";
+import { teachPage } from "./teach.js";
 import { loadFiles, state } from "./store.js";
 import { dayKey, daysBetween, dueMistakes } from "./study.js";
 
@@ -11,7 +12,8 @@ const cache = {};
 const once = (url) => (cache[url] ??= getJSON(url).catch((error) => { delete cache[url]; throw error; }));
 const PAGES = {
   ask: ["Ask", async () => askPage(once("/api/status"))],
-  practice: ["Practice", async (rest) => practicePage(await once("/api/questions"), refresh, rest)],
+  practice: ["Practice", async (rest) => practicePage(await once("/api/questions"), refresh, rest, () => once("/api/status"))],
+  teach: ["Teach", async () => teachPage(() => once("/api/status"))],
   mistakes: ["Mistakes", async () => mistakesPage(await once("/api/questions"), refresh)],
   exams: ["Exams", async () => examsPage(await once("/api/questions"), refresh)],
   results: ["Results", async () => resultsPage(await once("/api/results"))],

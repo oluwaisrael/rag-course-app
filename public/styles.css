@@ -100,6 +100,15 @@ main { margin-left: var(--side); min-height: 100dvh; }
 .list .when { white-space: nowrap; color: var(--soft); font-size: 14px; }
 .after { margin-top: 24px; }
 
+.more { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--line); }
+.maker { display: grid; gap: 16px; } .maker label { font-weight: 550; font-size: 15px; } .maker .field { margin-top: 5px; font-weight: 400; } .maker > .main-button { justify-self: start; }
+.maker .actions { margin: 0; } blockquote.source { margin: 18px 0 0; }
+
+/* teach */
+.talk { display: grid; gap: 22px; margin: 30px 0; } .talk .words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked { border-left: 3px solid var(--biro); padding-left: 16px; } .asked .words { font-weight: 550; }
+.report { margin-top: 32px; display: grid; gap: 28px; } .report ul { margin: 8px 0 0; padding-left: 20px; } .report li { margin: 8px 0; }
+
 /* exams */
 .exam { margin-top: 44px; } .exam header { display: flex; align-items: end; gap: 18px; }
 .exam .big { font-size: 76px; font-weight: 700; line-height: .85; letter-spacing: -.03em; color: var(--biro); }
@@ -122,8 +131,8 @@ form.new-exam .wide { grid-column: 1 / -1; } form.new-exam .main-button { justif
   h1 { font-size: 27px; } .ask.empty h1 { font-size: 31px; }
   .side { inset: auto 0 0 0; width: auto; padding: 0 6px env(safe-area-inset-bottom); z-index: 5; border-top: 1px solid var(--line); background: var(--paper); }
   .side .brand, .side .next-exam { display: none !important; }
-  .side nav { grid-template-columns: repeat(5, 1fr); gap: 0; }
-  .side nav a { justify-content: center; font-size: 13.5px; padding: 15px 2px; position: relative; }
+  .side nav { grid-template-columns: repeat(6, auto); gap: 0; }
+  .side nav a { justify-content: center; font-size: 13px; padding: 15px 2px; position: relative; }
   .count { position: absolute; top: 3px; right: 4px; font-size: 11px; min-width: 17px; padding: 0 4px; }
   main { margin: 0; min-height: calc(100dvh - 53px); padding-bottom: calc(53px + env(safe-area-inset-bottom)); }
   .page { padding: 32px 20px 48px; }

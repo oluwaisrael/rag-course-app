@@ -1,5 +1,7 @@
 """Stand-ins so tests need no internet and no API key."""
 
+import json
+
 import numpy as np
 from google.genai import types
 
@@ -38,3 +40,7 @@ class FakeClient:
                 vector[sum(map(ord, word)) % len(vector)] += 1
             vectors.append(types.ContentEmbedding(values=vector.tolist()))
         return types.EmbedContentResponse(embeddings=vectors)
+
+
+def json_turn(data):
+    return text_turn(json.dumps(data))

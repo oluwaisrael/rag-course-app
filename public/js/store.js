@@ -1,7 +1,7 @@
 // Everything about the student stays in this browser.
 
 const KEY = "unirag";
-const empty = () => ({ attempts: [], mistakes: {}, exams: [], thread: [], off: [] });
+const empty = () => ({ attempts: [], mistakes: {}, exams: [], thread: [], off: [], own: [], teach: null });
 
 function load() {
   try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
@@ -12,6 +12,12 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { /* private mode or full: carry on for this visit */ }
 }
+
+// The notes to send with a request: everything the student hasn't unticked.
+export const chosenNotes = (status) => ({
+  files: status.files.filter((id) => !state.off.includes(id)),
+  uploads: [...files.values()].filter((f) => !state.off.includes(`Your uploads / ${f.name}`)),
+});
 
 // Uploaded notes are bigger, so they go in IndexedDB.
 export const files = new Map();

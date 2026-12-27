@@ -1,10 +1,20 @@
-import { el } from "./dom.js";
-import { save, state } from "./store.js";
+import { el, post } from "./dom.js";
+import { chosenNotes, save, state } from "./store.js";
 import { dayKey, daysBetween, dueMistakes, mastery, nextQuestion, recordAnswer } from "./study.js";
 
 let chosen = null;
 
-export function practicePage(bank, refresh, wanted) {
+export const OWN = "My notes";
+const MOST_OWN = 80;
+
+// The built-in questions plus the ones made from this student's notes.
+export const withOwn = (bank) => ({
+  courses: { ...bank.courses, [OWN]: "Questions made from your notes" },
+  questions: [...bank.questions, ...state.own],
+});
+
+export function practicePage(builtIn, refresh, wanted, loading) {
+  let bank = withOwn(builtIn);
   const [course, topic] = wanted;
   chosen = bank.courses[course] ? course : chosen ?? Object.keys(bank.courses)[0];
   const area = el("div");
@@ -14,10 +24,28 @@ export function practicePage(bank, refresh, wanted) {
 
   function start(only) {
     tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.course === chosen)));
+    if (chosen === OWN && !state.own.length) { area.replaceChildren(maker()); levels.replaceChildren(); return; }
     const pool = bank.questions.filter((q) => q.course === chosen && (!only || q.topic === only));
     let last;
-    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); area.replaceChildren(quiz(last, next, () => { refresh(); drawLevels(); })); };
+    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); area.replaceChildren(quiz(last, next, () => { refresh(); drawLevels(); }), ...(chosen === OWN ? [el("div", { class: "more" }, maker())] : [])); };
     next(); drawLevels();
+  }
+  function maker() {
+    const topic = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", "aria-label": "Topic" });
+    const button = el("button", { class: "main-button", type: "submit" }, "Make 5 questions");
+    const note = el("p", { class: "small soft", role: "status" });
+    return el("form", { class: "maker", onsubmit: async (event) => {
+      event.preventDefault(); button.disabled = true; note.className = "small soft"; note.textContent = "Reading your notes and writing questions…";
+      try {
+        const { questions } = await post("/api/quiz", { topic: topic.value, count: 5, ...chosenNotes(await loading()) });
+        const fresh = questions.filter((q) => !state.own.some((o) => o.id === q.id));
+        state.own = [...state.own, ...fresh].slice(-MOST_OWN); save();
+        bank = withOwn(builtIn); start(); window.scrollTo(0, 0);
+      } catch (error) { note.className = "small problem"; note.textContent = error.message; }
+      button.disabled = false;
+    } }, el("h2", {}, state.own.length ? "Make more questions" : "Make a quiz from your notes"),
+      el("p", { class: "soft" }, "Works for any course. Every question has to quote your notes, or it's thrown away. Add files on the Ask page first."),
+      el("label", {}, "Topic", topic), button, note);
   }
   function drawLevels() {
     const topics = [...new Set(bank.questions.filter((q) => q.course === chosen).map((q) => q.topic))];
@@ -50,13 +78,15 @@ export function quiz(question, onNext, onAnswer, nextLabel = "Next question") {
     after.append(
       el("h2", { class: right ? "good" : "bad" }, right ? "Correct" : "Here's what went wrong"),
       !right ? el("p", {}, question.options[i].mistake) : "", el("p", {}, question.explanation),
+      question.evidence ? el("blockquote", { class: "source small" }, question.evidence, el("br"), el("span", { class: "soft" }, question.source)) : "",
       !right ? el("p", { class: "soft small" }, "Saved to Mistakes. It comes back tomorrow.") : "", next);
     onAnswer?.(right); next.focus({ preventScroll: true });
   }
   return el("div", { class: "quiz" }, el("p", { class: "small soft" }, question.topic), el("p", { class: "ask-text" }, question.question), options, after);
 }
 
-export function mistakesPage(bank, refresh) {
+export function mistakesPage(builtIn, refresh) {
+  const bank = withOwn(builtIn);
   const page = el("div", { class: "page" });
   const find = (id) => bank.questions.find((q) => q.id === id);
   const when = (due) => { const d = daysBetween(dayKey(), due); return d <= 0 ? "Due now" : d === 1 ? "Tomorrow" : `In ${d} days`; };
