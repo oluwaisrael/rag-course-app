@@ -27,8 +27,14 @@ export function practicePage(builtIn, refresh, wanted, loading) {
     if (chosen === OWN && !state.own.length) { area.replaceChildren(maker()); levels.replaceChildren(); return; }
     const pool = bank.questions.filter((q) => q.course === chosen && (!only || q.topic === only));
     let last;
-    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); area.replaceChildren(quiz(last, next, () => { refresh(); drawLevels(); }), ...(chosen === OWN ? [el("div", { class: "more" }, maker())] : [])); };
+    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); area.replaceChildren(quiz(last, next, () => { refresh(); drawLevels(); }), ...(chosen === OWN ? [remove(last), el("div", { class: "more" }, maker())] : [])); };
     next(); drawLevels();
+  }
+  function remove(question) {
+    return el("button", { class: "text-button small after", type: "button", onclick: () => {
+      state.own = state.own.filter((q) => q.id !== question.id); delete state.mistakes[question.id];
+      save(); refresh(); bank = withOwn(builtIn); start();
+    } }, "Delete this question");
   }
   function maker() {
     const topic = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", "aria-label": "Topic" });
@@ -39,7 +45,7 @@ export function practicePage(builtIn, refresh, wanted, loading) {
       try {
         const { questions } = await post("/api/quiz", { topic: topic.value, count: 5, ...chosenNotes(await loading()) });
         const fresh = questions.filter((q) => !state.own.some((o) => o.id === q.id));
-        state.own = [...state.own, ...fresh].slice(-MOST_OWN); save();
+        state.own = [...fresh, ...state.own].slice(0, MOST_OWN); // newest first save();
         bank = withOwn(builtIn); start(); window.scrollTo(0, 0);
       } catch (error) { note.className = "small problem"; note.textContent = error.message; }
       button.disabled = false;
