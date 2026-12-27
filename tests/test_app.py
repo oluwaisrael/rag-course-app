@@ -103,12 +103,19 @@ def test_a_busy_model_is_replaced(web, gemini):
     assert events[0] == {"restart": True} and events[1]["answer"] == "Backup here."
     web.post("/api/ask", json={"question": "hi"})  # goes straight to the one that worked
     assert [r["model"] for r in client.requests] == [
-        "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.6-flash"]
+        "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite"]
+
+
+def test_a_short_busy_spell_is_survived(web, gemini):
+    busy = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+    client = gemini([busy, busy, text_turn("Back.")])
+    assert lines(web.post("/api/ask", json={"question": "hi"}))[-1]["answer"] == "Back."
+    assert client.requests[2]["model"] == client.requests[0]["model"]
 
 
 def test_all_models_busy_is_explained(web, gemini):
     busy = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
-    gemini([busy] * 3)
+    gemini([busy] * 4)
     events = lines(web.post("/api/ask", json={"question": "hi"}))
     assert "busy" in events[-1]["error"] and "overloaded" not in events[-1]["error"]
 

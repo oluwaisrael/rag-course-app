@@ -82,7 +82,7 @@ TOOLS = types.Tool(function_declarations=[
 ])
 
 
-BUSY_CODES = {429, 500, 503, 504}
+BUSY_CODES = {404, 429, 500, 503, 504}  # 404: a model Google has retired
 
 
 class EmptyAnswer(RuntimeError):
@@ -130,12 +130,12 @@ class Tutor:
         `history` is earlier messages: {"role": "user"|"assistant", "content"}.
         `photo` is the bytes of a JPEG, usually handwritten working.
         """
-        for model in self.models:
+        for tries_left, model in zip(range(len(self.models) - 1, -1, -1), self.models):
             try:
                 yield from self._run_with(model, question, history, photo)
                 return
             except Exception as error:
-                if model == self.models[-1] or not should_switch(error):
+                if not tries_left or not should_switch(error):
                     raise
             yield "restart", model
 

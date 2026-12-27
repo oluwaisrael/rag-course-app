@@ -10,7 +10,7 @@ from config import MAX_ANSWER_TOKENS
 
 def ask_json(client, models, instruction, prompt, schema, on_busy=lambda model: None):
     """Returns the reply as a dict that follows `schema`."""
-    for model in models:
+    for tries_left, model in zip(range(len(models) - 1, -1, -1), models):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -31,7 +31,7 @@ def ask_json(client, models, instruction, prompt, schema, on_busy=lambda model: 
                 raise EmptyAnswer("The reply was not an object")
             return reply
         except Exception as error:
-            if model == models[-1] or not should_switch(error):
+            if not tries_left or not should_switch(error):
                 raise
             on_busy(model)
 
