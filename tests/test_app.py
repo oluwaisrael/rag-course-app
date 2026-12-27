@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import json
@@ -56,6 +57,20 @@ def test_upload_then_ask_uses_the_upload(web, gemini):
     assert events[0]["step"]["output"]["results"][0]["text"] == "The zebra theorem equals 42."
     assert events[1]["answer"] == "It says 42 [S1]." and events[1]["confidence"] == 90
     assert events[1]["sources"][0]["title"] == "Your uploads / mine.md"
+
+
+def test_a_photo_reaches_the_model(web, gemini):
+    client = gemini([text_turn("Line 2 is wrong.")])
+    jpeg = b"\xff\xd8\xff" + b"0" * 50
+    reply = web.post("/api/ask", json={"question": "mark", "photo": base64.b64encode(jpeg).decode()})
+    assert lines(reply)[0]["answer"] == "Line 2 is wrong."
+    assert client.requests[0]["contents"][0].parts[0].inline_data.data == jpeg
+
+
+@pytest.mark.parametrize("photo", ["not base64!", base64.b64encode(b"<svg>").decode()])
+def test_a_bad_photo_is_refused(web, gemini, photo):
+    gemini([])
+    assert web.post("/api/ask", json={"question": "mark", "photo": photo}).status_code == 415
 
 
 def test_the_same_server_answers_twice(web, gemini):

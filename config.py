@@ -17,6 +17,7 @@ MAX_CHUNKS = 1000            # course files loaded on the server
 MAX_UPLOAD_CHUNKS = 400      # per uploaded file
 MAX_QUESTION_CHUNKS = 800    # uploaded passages sent with one question
 MAX_UPLOAD_BYTES = 4_000_000  # Vercel refuses requests above 4.5 MB
+MAX_PHOTO_BYTES = 1_500_000  # the browser shrinks photos before sending
 REQUESTS_PER_MINUTE = 12     # per visitor, for anything that calls Gemini
 
 

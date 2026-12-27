@@ -19,6 +19,9 @@ export function askPage(loading) {
   const box = el("textarea", { rows: 1, maxlength: 4000, "aria-label": "Your question", placeholder: "Ask anything from your course" });
   const send = el("button", { class: "main-button", type: "submit" }, "Ask");
   const picker = el("input", { type: "file", accept: ".pdf,.docx,.md,.txt", multiple: true, hidden: true });
+  const camera = el("input", { type: "file", accept: "image/*", hidden: true });
+  const preview = el("div", { class: "photo", hidden: true });
+  let photo = null;
   const note = el("p", { class: "small soft", role: "status" });
   const notes = el("div", { class: "notes", hidden: true });
   const toggle = el("button", { type: "button", class: "text-button", "aria-expanded": "false", onclick: () => {
@@ -32,8 +35,9 @@ export function askPage(loading) {
 
   const form = el("form", { class: "composer", onsubmit: (event) => { event.preventDefault(); ask(); } },
     box, el("div", { class: "row" },
-      el("button", { type: "button", class: "text-button", onclick: () => picker.click() }, "Add notes"), toggle, fresh, send),
-    notes, picker);
+      el("button", { type: "button", class: "text-button", onclick: () => picker.click() }, "Add notes"),
+      el("button", { type: "button", class: "text-button", onclick: () => camera.click() }, "Add photo"), toggle, fresh, send),
+    preview, notes, picker, camera);
 
   const grow = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; };
   box.addEventListener("input", grow);
@@ -44,6 +48,20 @@ export function askPage(loading) {
     const chosen = [...picker.files]; picker.value = "";
     for (const file of chosen) await upload(file);
   });
+
+  camera.addEventListener("change", async () => {
+    const [file] = camera.files; camera.value = "";
+    if (!file) return;
+    try { setPhoto(await shrink(file)); note.textContent = ""; }
+    catch { note.className = "small problem"; note.textContent = "That photo can't be opened. Try a JPG or PNG."; }
+  });
+  function setPhoto(data) {
+    photo = data; preview.hidden = !data; preview.replaceChildren();
+    if (!data) return;
+    preview.append(el("img", { src: `data:image/jpeg;base64,${data}`, alt: "Your photo" }),
+      el("button", { type: "button", class: "text-button", onclick: () => setPhoto(null) }, "Remove photo"));
+    box.placeholder = "Add the question, or just press Ask to have it marked";
+  }
 
   async function upload(file) {
     note.className = "small soft"; note.textContent = `Reading ${file.name}…`;
@@ -86,19 +104,20 @@ export function askPage(loading) {
   }
 
   async function ask() {
-    const question = box.value.trim();
+    const question = box.value.trim() || (photo ? "Mark my working" : "");
     if (!question || busy) return;
     busy = true; send.disabled = true; note.textContent = "";
     await loading.catch(() => {});
     if (!status.ai) { note.className = "small problem"; note.textContent = OFFLINE; busy = send.disabled = false; return; }
-    box.value = ""; grow();
+    const sent = photo;
+    box.value = ""; box.placeholder = "Ask anything from your course"; setPhoto(null); grow();
     const live = el("div", { class: "live" }, el("p", {}, "Thinking"));
     if (!state.thread.length) { thread.replaceChildren(); page.classList.remove("empty"); starters.hidden = true; }
     const article = turn(question, live);
     thread.append(article); article.scrollIntoView({ block: "start" });
     const steps = [];
     try {
-      const reply = await request(question, (step) => {
+      const reply = await request(question, sent, (step) => {
         if (step) steps.push(step); else steps.length = 0; // null means it started again
         live.replaceChildren(...steps.map((s) => el("p", {}, `${DID[s.tool] || s.tool}: ${s.input.split("\n")[0].slice(0, 90)}`)), el("p", {}, "Thinking"));
       });
@@ -108,18 +127,18 @@ export function askPage(loading) {
       live.replaceWith(answerBlock(done));
     } catch (error) {
       live.replaceWith(el("p", { class: "problem" }, error.message));
-      if (!box.value) { box.value = question; grow(); }
+      if (!box.value) { box.value = question; if (sent) setPhoto(sent); grow(); }
     } finally { busy = false; send.disabled = false; }
   }
 
-  async function request(question, onStep) {
+  async function request(question, sent, onStep) {
     const uploads = [...files.values()].filter((f) => !state.off.includes(`Your uploads / ${f.name}`));
     const history = state.thread.slice(-2).flatMap((t) => [
       { role: "user", content: t.question }, { role: "assistant", content: t.answer.slice(0, 20000) }]);
     let reply;
     try {
       reply = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history, uploads, files: status.files.filter((id) => !state.off.includes(id)) }) });
+        body: JSON.stringify({ question, photo: sent, history, uploads, files: status.files.filter((id) => !state.off.includes(id)) }) });
     } catch { throw new Error("You seem to be offline. Check your connection and try again."); }
     if (!reply.ok) {
       const data = await reply.json().catch(() => ({}));
@@ -146,6 +165,19 @@ export function askPage(loading) {
   loading.then((found) => { status = found; drawNotes(); if (!status.ai) note.textContent = OFFLINE; })
     .catch((error) => { note.className = "small problem"; note.textContent = error.message; });
   return page;
+}
+
+// Phone photos are huge. 1600px is plenty to read handwriting and saves data.
+async function shrink(file) {
+  const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const canvas = document.createElement("canvas");
+  for (let longest = 1600, quality = 0.85; ; longest *= 0.8, quality = 0.7) {
+    const scale = Math.min(1, longest / Math.max(picture.width, picture.height));
+    canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale);
+    canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", quality).split(",")[1];
+    if (data.length < 1_900_000) return data;
+  }
 }
 
 function answerBlock(turn) {

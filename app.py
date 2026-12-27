@@ -1,5 +1,6 @@
 """The web server: a small JSON API, plus the pages in public/."""
 
+import base64
 import hmac
 import io
 import json
@@ -166,6 +167,7 @@ class Question(BaseModel):
     history: list[Message] = Field(default=[], max_length=6)
     files: list[str] = Field(default=[], max_length=200)
     uploads: list[Upload] = Field(default=[], max_length=30)
+    photo: str | None = Field(default=None, max_length=config.MAX_PHOTO_BYTES * 4 // 3 + 4)
 
 
 def read_uploads(uploads):
@@ -183,12 +185,25 @@ def read_uploads(uploads):
     return Library(chunks, vectors)
 
 
+def read_photo(text):
+    if not text:
+        return None
+    try:
+        data = base64.b64decode(text, validate=True)
+    except ValueError:
+        data = b""
+    if not data.startswith(b"\xff\xd8\xff"):  # how every JPEG begins
+        raise HTTPException(415, "That photo can't be read. Try taking it again.")
+    return data
+
+
 @app.post("/api/ask")
 def ask(request: Request, body: Question):
     """Streams one JSON object per line: steps as they happen, then the answer."""
     if not config.ai_ready():
         raise HTTPException(503, "The tutor isn't connected yet. Practice and your exam plan still work.")
     limit(request)
+    photo = read_photo(body.photo)
     library = course_library().only(set(body.files)) + read_uploads(body.uploads)
 
     def search_notes(query):
@@ -199,7 +214,7 @@ def ask(request: Request, body: Question):
 
     def stream():
         try:
-            for kind, value in tutor.run(body.question, [m.model_dump() for m in body.history]):
+            for kind, value in tutor.run(body.question, [m.model_dump() for m in body.history], photo):
                 if kind == "step":
                     yield line({"step": value})
                 elif kind == "restart":
