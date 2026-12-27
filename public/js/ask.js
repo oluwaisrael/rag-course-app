@@ -1,4 +1,5 @@
-import { el, prose } from "./dom.js";
+import { el, prose, tool } from "./dom.js";
+import { icon } from "./icons.js";
 import { addNotes, mineId } from "./notes.js";
 import { chosenNotes, files, removeFile, save, state } from "./store.js";
 
@@ -25,20 +26,21 @@ export function askPage(loading) {
   let photo = null;
   const note = el("p", { class: "small soft", role: "status" });
   const notes = el("div", { class: "notes", hidden: true });
-  const toggle = el("button", { type: "button", class: "text-button", "aria-expanded": "false", onclick: () => {
+  const toggle = tool("book", "", () => {
     notes.hidden = !notes.hidden; toggle.setAttribute("aria-expanded", String(!notes.hidden));
-  } });
+  });
+  toggle.setAttribute("aria-expanded", "false");
   const starters = el("div", { class: "starters" }, STARTERS.map((text) =>
     el("button", { type: "button", onclick: () => { box.value = text; grow(); box.focus(); } }, text)));
-  const fresh = el("button", { type: "button", class: "text-button", onclick: () => {
-    if (busy) return; state.thread = []; save(); draw();
-  } }, "New chat");
+  const fresh = tool("fresh", "New chat", () => { if (busy) return; state.thread = []; save(); draw(); box.focus(); }, "brief");
+  fresh.setAttribute("aria-label", "New chat");
 
   const form = el("form", { class: "composer", onsubmit: (event) => { event.preventDefault(); ask(); } },
-    box, el("div", { class: "row" },
-      el("button", { type: "button", class: "text-button", onclick: () => picker.click() }, "Add notes"),
-      el("button", { type: "button", class: "text-button", onclick: () => camera.click() }, "Add photo"), toggle, fresh, send),
-    preview, notes, picker, camera);
+    preview, box, el("div", { class: "row" }, tool("notes", "Notes", () => picker.click(), "brief"),
+      tool("photo", "Photo", () => camera.click(), "brief"), toggle, fresh, send),
+    notes, picker, camera);
+  const [addNote, addPhoto] = form.querySelectorAll(".row .tool");
+  addNote.setAttribute("aria-label", "Add notes"); addPhoto.setAttribute("aria-label", "Add photo");
 
   const grow = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; };
   box.addEventListener("input", grow);
@@ -60,7 +62,7 @@ export function askPage(loading) {
     photo = data; preview.hidden = !data; preview.replaceChildren();
     if (!data) return;
     preview.append(el("img", { src: `data:image/jpeg;base64,${data}`, alt: "Your photo" }),
-      el("button", { type: "button", class: "text-button", onclick: () => setPhoto(null) }, "Remove photo"));
+      tool("close", "Remove photo", () => setPhoto(null)));
     box.placeholder = "Question (optional)";
   }
 
@@ -84,7 +86,7 @@ export function askPage(loading) {
     const ids = [...[...files.keys()].map(mineId), ...status.files];
     const on = ids.filter((id) => !state.off.includes(id)).length;
     toggle.hidden = !ids.length;
-    toggle.textContent = on === ids.length ? `All ${on} notes` : `${on} of ${ids.length} notes`;
+    toggle.lastChild.textContent = `Using ${on}`; toggle.setAttribute("aria-label", `Using ${on} of ${ids.length} notes. Choose which`);
   }
 
   function turn(question, answer) {
@@ -190,14 +192,20 @@ function answerBlock(turn) {
       source.url && /^https:\/\//.test(source.url) && el("a", { class: "small", href: source.url, target: "_blank", rel: "noopener noreferrer" }, "Open on Wikipedia")));
   });
   const wiki = turn.sources.some((s) => s.kind === "wikipedia");
-  const sure = Number.isInteger(turn.confidence) && ` It says it's ${turn.confidence}% sure.`;
+  const sure = Number.isInteger(turn.confidence) && `The AI rated itself ${turn.confidence}% sure. That score hasn't been tested yet, so don't rely on it.`;
+  const copy = tool("copy", "Copy", async () => {
+    try { await navigator.clipboard.writeText(turn.answer.replace(/\s?\[S\d+\]/g, "")); } catch { return; }
+    copy.replaceChildren(icon("done"), el("span", {}, "Copied"));
+    setTimeout(() => copy.replaceChildren(icon("copy"), el("span", {}, "Copy")), 1600);
+  });
   const steps = turn.steps.length === 1 ? "1 step" : `${turn.steps.length} steps`;
   return el("div", {}, text, shown,
     wiki && el("p", { class: "small soft after" }, "Part of this came from Wikipedia, not your notes."),
-    el("details", { class: "working" },
-      el("summary", {}, turn.steps.length ? `Answered in ${steps}.` : "Answered without searching.", sure || ""),
+    el("div", { class: "under" }, el("details", { class: "working" },
+      el("summary", {}, turn.steps.length ? `See how it got this (${steps})` : "See how it got this"),
+      turn.steps.length ? "" : el("p", {}, "Answered from general knowledge, without your notes or the calculator."), sure && el("p", {}, sure),
       el("ol", {}, turn.steps.map((s) => el("li", {}, DID[s.tool] || s.tool, el("pre", {}, s.input),
         s.output.error ? el("p", { class: "problem" }, `Didn't work: ${s.output.error}`)
           : s.output.output ? el("pre", {}, s.output.output)
-          : el("p", {}, s.output.results?.length ? `Found ${s.output.results.length} passages` : "Found nothing"))))));
+          : el("p", {}, s.output.results?.length ? `Found ${s.output.results.length} passages` : "Found nothing"))))), copy));
 }

@@ -41,13 +41,13 @@ function chart(bins) {
   svg.setAttribute("viewBox", "0 0 345 345"); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", bins.map((b) => `Said ${pct(b.said)}, right ${pct(b.right)} of ${b.n}`).join(". "));
   for (const v of [0, .5, 1]) {
-    add("line", { x1: x(0), x2: x(1), y1: y(v), y2: y(v), stroke: "#dce1ea" });
+    add("line", { x1: x(0), x2: x(1), y1: y(v), y2: y(v), class: "grid" });
     add("text", { x: 34, y: y(v) + 4, "text-anchor": "end" }, pct(v)); add("text", { x: x(v), y: 322, "text-anchor": "middle" }, pct(v));
   }
-  add("line", { x1: x(0), y1: y(0), x2: x(1), y2: y(1), stroke: "#59637a", "stroke-dasharray": "4 4" });
+  add("line", { x1: x(0), y1: y(0), x2: x(1), y2: y(1), class: "ideal" });
   for (const b of bins) {
-    add("line", { x1: x(b.said), x2: x(b.said), y1: y(b.interval[0]), y2: y(b.interval[1]), stroke: "#2340c7", "stroke-width": 2, opacity: .4 });
-    add("circle", { cx: x(b.said), cy: y(b.right), r: 6, fill: "#2340c7" });
+    add("line", { x1: x(b.said), x2: x(b.said), y1: y(b.interval[0]), y2: y(b.interval[1]), class: "range" });
+    add("circle", { cx: x(b.said), cy: y(b.right), r: 6 });
   }
   add("text", { x: x(.5), y: 340, "text-anchor": "middle" }, "How sure it said it was"); add("text", { x: x(0) + 4, y: 11 }, "How often it was right");
   return svg;

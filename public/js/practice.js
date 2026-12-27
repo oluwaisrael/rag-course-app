@@ -1,4 +1,4 @@
-import { el, post } from "./dom.js";
+import { el, post, tool } from "./dom.js";
 import { notesButton } from "./notes.js";
 import { chosenNotes, save, state } from "./store.js";
 import { dayKey, daysBetween, dueMistakes, mastery, nextQuestion, recordAnswer } from "./study.js";
@@ -23,21 +23,29 @@ export function practicePage(builtIn, refresh, wanted, loading) {
   const area = el("div");
   const tabs = el("div", { class: "choices" }, Object.entries(bank.courses).map(([code, name]) =>
     el("button", { type: "button", title: name, "data-course": code, onclick: () => { chosen = code; start(); } }, code)));
-  const levels = el("div");
+  const levels = el("div", { class: "levels" });
 
   function start(only) {
     tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.course === chosen)));
     if (chosen === OWN && !state.own.length) { area.replaceChildren(maker()); levels.replaceChildren(); return; }
     const pool = bank.questions.filter((q) => q.course === chosen && (!only || q.topic === only));
     let last;
-    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); area.replaceChildren(quiz(last, next, () => { refresh(); drawLevels(); }), ...(chosen === OWN ? [remove(last), el("div", { class: "more" }, maker())] : [])); };
+    const next = () => { last = nextQuestion(pool, state.attempts, last?.id); 
+      const done = pool.filter((q) => state.attempts.some((a) => a.id === q.id)).length;
+      area.replaceChildren(quiz(last, () => { next(); if (area.getBoundingClientRect().top < 0) area.scrollIntoView(); }, () => { refresh(); drawLevels(); }, "Next question", chosen === OWN ? remove(last) : el("span", { class: "small soft" }, `${done} of ${pool.length} tried`)),
+        ...(chosen === OWN ? [el("details", { class: "more", open: topic && !known }, el("summary", {}, "Make more questions"), maker())] : []));
+    };
     next(); drawLevels();
   }
   function remove(question) {
-    return el("button", { class: "text-button small after", type: "button", onclick: () => {
-      state.own = state.own.filter((q) => q.id !== question.id); delete state.mistakes[question.id];
-      save(); refresh(); bank = withOwn(builtIn); start();
-    } }, "Delete this question");
+    return tool("trash", "Delete", () => {
+      const before = [state.own, state.mistakes[question.id]];
+      const redo = () => { save(); refresh(); bank = withOwn(builtIn); start(); };
+      state.own = state.own.filter((q) => q.id !== question.id); delete state.mistakes[question.id]; redo();
+      area.prepend(el("p", { class: "small soft", role: "status" }, "Question deleted. ", el("button", { class: "text-button", type: "button", onclick: () => {
+        state.own = before[0]; if (before[1]) state.mistakes[question.id] = before[1]; redo();
+      } }, "Undo")));
+    }, "risky");
   }
   function maker() {
     const topicBox = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", value: chosen === OWN && !known ? topic : null });
@@ -48,30 +56,39 @@ export function practicePage(builtIn, refresh, wanted, loading) {
       try {
         const { questions } = await post("/api/quiz", { topic: topicBox.value, count: 5, ...chosenNotes(await loading()) });
         const fresh = questions.filter((q) => !state.own.some((o) => o.id === q.id));
-        state.own = [...fresh, ...state.own].slice(0, MOST_OWN); // newest first save();
+        state.own = [...fresh, ...state.own].slice(0, MOST_OWN); // newest first
+        save();
         bank = withOwn(builtIn); start(); window.scrollTo(0, 0);
       } catch (error) { note.className = "small problem"; note.textContent = error.message; }
       button.disabled = false;
-    } }, el("h2", {}, state.own.length ? "Make more questions" : "Make a quiz from your notes"),
+    } }, state.own.length ? "" : el("h2", {}, "Make a quiz from your notes"),
       el("p", { class: "soft" }, "Works for any course. Each question must quote your notes and pass a second check, so you may get fewer than 5."),
       notesButton(loading), el("label", {}, "Topic", topicBox), button, note);
   }
   function drawLevels() {
     const topics = [...new Set(bank.questions.filter((q) => q.course === chosen).map((q) => q.topic))];
-    levels.replaceChildren(el("h2", { class: "after" }, "How well you know each topic"),
-      el("div", { class: "list" }, topics.map((name) => {
+    levels.replaceChildren(el("h2", {}, "How well you know each topic"),
+      el("div", { class: "list plain" }, topics.map((name) => {
         const tries = state.attempts.filter((a) => a.course === chosen && a.topic === name).length;
-        return el("div", {}, el("button", { class: "text-button", type: "button", onclick: () => { start(name); window.scrollTo(0, 0); } }, name),
-          el("span", { class: "when" }, tries ? `About ${Math.round(mastery(state.attempts, name, chosen) * 100)}% from ${tries} ${tries === 1 ? "answer" : "answers"}` : "Not tried yet"));
+        const level = Math.round(mastery(state.attempts, name, chosen) * 100);
+        return el("button", { class: "level", type: "button", title: tries ? `Estimated from ${tries} ${tries === 1 ? "answer" : "answers"}` : null, onclick: () => { start(name); window.scrollTo(0, 0); } },
+          el("span", {}, name), el("span", { class: "meter" }, el("i", { style: `width:${tries ? level : 0}%` })), el("span", { class: "when" }, tries ? `${level}%` : "Not tried"));
       })));
   }
   start(known ? topic : undefined);
-  levels.style.marginTop = "56px";
   return el("div", { class: "page" }, el("h1", {}, "Practice"),
     el("p", {}, "Quiz yourself on any course from your own notes, or try the ready-made sets. Wrong answers tell you what you mixed up."), tabs, area, levels);
 }
 
-export function quiz(question, onNext, onAnswer, nextLabel = "Next question") {
+// Marks an answer the way a lecturer would, in pen.
+function pen(kind) {
+  const holder = document.createElement("template");
+  const path = kind === "ring" ? "M27 5C17 1 5 6 4 17c-1 10 9 15 18 13 9-2 14-10 11-18C31 6 23 3 14 6" : "M8 27C15 20 24 12 31 6";
+  holder.innerHTML = `<svg class="pen" viewBox="0 0 38 34" aria-hidden="true"><path pathLength="1" d="${path}"/></svg>`;
+  return holder.content.firstChild;
+}
+
+export function quiz(question, onNext, onAnswer, nextLabel = "Next question", corner = "") {
   const after = el("div", { class: "feedback", "aria-live": "polite" });
   const options = el("div", { class: "options" }, question.options.map((option, i) =>
     el("button", { type: "button", onclick: () => pick(i) }, el("b", {}, "ABCD"[i]), el("span", {}, option.text), el("span", { class: "small" }))));
@@ -80,8 +97,9 @@ export function quiz(question, onNext, onAnswer, nextLabel = "Next question") {
     const right = recordAnswer(state, question, i, dayKey()); save();
     [...options.children].forEach((button, n) => {
       button.disabled = true;
-      if (n === question.answer) { button.classList.add("is-right"); button.lastChild.textContent = "Correct"; }
-      else if (n === i) { button.classList.add("is-wrong"); button.lastChild.textContent = "Your answer"; }
+      if (n === question.answer) { button.classList.add("is-right"); button.firstChild.append(pen("ring")); button.lastChild.textContent = "Correct"; }
+      else if (n === i) { button.classList.add("is-wrong"); button.firstChild.append(pen("stroke")); button.lastChild.textContent = "Your answer"; }
+      else button.classList.add("is-other");
     });
     const next = el("button", { class: "main-button", type: "button", onclick: onNext }, nextLabel);
     after.append(
@@ -91,7 +109,7 @@ export function quiz(question, onNext, onAnswer, nextLabel = "Next question") {
       !right ? el("p", { class: "soft small" }, "Saved to Mistakes. It comes back tomorrow.") : "", next);
     onAnswer?.(right); next.focus({ preventScroll: true });
   }
-  return el("div", { class: "quiz" }, el("p", { class: "small soft" }, question.topic), el("p", { class: "ask-text" }, question.question), options, after);
+  return el("div", { class: "quiz" }, el("div", { class: "quiz-top" }, el("p", { class: "small soft" }, question.topic), corner), el("p", { class: "ask-text" }, question.question), options, after);
 }
 
 export function mistakesPage(builtIn, refresh) {

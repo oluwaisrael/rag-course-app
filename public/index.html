@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>UniRAG</title>
 <meta name="description" content="A tutor for any course. It answers from your own notes, makes quizzes from them, marks your working and brings back what you got wrong.">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151a27">
+<meta property="og:title" content="UniRAG: a tutor for any course">
+<meta property="og:description" content="Answers from your own notes, makes quizzes from them, and marks your working.">
+<meta property="og:image" content="https://unirag-six.vercel.app/share.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
 <link rel="preload" href="/vendor/fonts/schibsted.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/katex.min.css">
@@ -15,14 +21,14 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="side">
-  <a class="brand" href="#ask">UniRAG</a>
+  <div class="top"><a class="brand" href="#ask">UniRAG</a><a class="to-results" href="#results">Results</a></div>
   <nav aria-label="Main">
-    <a href="#ask">Ask</a>
-    <a href="#practice">Practice</a>
-    <a href="#teach">Teach</a>
-    <a href="#mistakes">Mistakes <span class="count" id="due" hidden></span></a>
-    <a href="#exams">Exams</a>
-    <a href="#results">Results</a>
+    <a href="#ask"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg>Ask</a>
+    <a href="#practice"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 21h8" /><path d="m15 5 4 4" /><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /></svg>Practice</a>
+    <a href="#teach"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" /></svg>Teach</a>
+    <a href="#mistakes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>Mistakes <span class="count" id="due" hidden></span></a>
+    <a href="#exams"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M8 13h.01" /><path d="M12 13h.01" /><path d="M16 13h.01" /><path d="M8 17h.01" /><path d="M12 17h.01" /><path d="M16 17h.01" /></svg>Exams</a>
+    <a href="#results"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>Results</a>
   </nav>
   <a class="next-exam" id="next-exam" href="#exams" hidden></a>
 </header>

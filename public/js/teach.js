@@ -1,4 +1,4 @@
-import { el, post } from "./dom.js";
+import { el, post, tool } from "./dom.js";
 import { notesButton } from "./notes.js";
 import { chosenNotes, save, state } from "./store.js";
 
@@ -21,7 +21,9 @@ export function teachPage(loading) {
     const { topic, talk, report } = state.teach;
     const said = talk.map((m) => el("div", { class: m.role === "user" ? "said" : "asked" },
       el("p", { class: "small soft" }, m.role === "user" ? "You" : "Your classmate"), el("p", { class: "words" }, m.content)));
-    const again = el("button", { class: "text-button", type: "button", onclick: () => { state.teach = null; save(); draw(); } }, report ? "Teach something else" : "Start over");
+    const again = report
+      ? el("button", { class: "main-button", type: "button", onclick: () => { state.teach = null; save(); draw(); } }, "Teach something else")
+      : tool("mistakes", "Start over", () => { state.teach = null; save(); draw(); }, "risky");
     const head = el("h1", {}, topic);
     if (report) return [head, feedback(report), el("div", { class: "actions" }, again),
       el("details", { class: "working" }, el("summary", {}, "Show the conversation"), el("div", { class: "talk" }, said))];

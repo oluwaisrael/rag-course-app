@@ -1,4 +1,4 @@
-import { el } from "./dom.js";
+import { el, tool } from "./dom.js";
 import { save, state } from "./store.js";
 import { buildPlan, dayKey, daysBetween, dueMistakes, mastery } from "./study.js";
 
@@ -10,14 +10,14 @@ export function examsPage(bank, refresh) {
     const today = dayKey();
     const exams = [...state.exams].sort((a, b) => a.date.localeCompare(b.date));
     page.replaceChildren(el("h1", {}, "Exams"),
-      el("p", {}, "Set your exam date and each day gets a topic. Weak topics come up more often, and the plan changes as you practise."),
+      el("p", {}, "Set your exam date and get a topic for each day. Weak topics come up more often, and the plan changes as you practise."),
       ...exams.map((exam) => examBlock(exam, today)), form(today));
     refresh();
   };
 
   function examBlock(exam, today) {
     const days = daysBetween(today, exam.date);
-    const remove = el("button", { class: "text-button", type: "button", onclick: () => { state.exams = state.exams.filter((e) => e.id !== exam.id); save(); draw(); } }, "Remove");
+    const remove = tool("trash", "Remove", () => { state.exams = state.exams.filter((e) => e.id !== exam.id); save(); draw(); }, "risky");
     if (days < 0) return el("section", { class: "exam" }, el("h2", {}, `${exam.course} is done`), el("div", { class: "actions" }, remove));
     if (days === 0) return el("section", { class: "exam" }, el("h2", {}, `${exam.course} is today`), el("p", { class: "after" }, "No new topics now. Read your summary once and go well."), el("div", { class: "actions" }, remove));
     const topics = exam.topics.map((name) => ({ name, mastery: mastery(state.attempts, name, exam.course) }));
@@ -31,7 +31,8 @@ export function examsPage(bank, refresh) {
         el("div", {}, el("h2", {}, `${days === 1 ? "day" : "days"} to ${exam.course}`), el("p", { class: "soft small" }, nice(exam.date)))),
       el("div", { class: "days", role: "img", "aria-label": `${days} days left. The last ${plan.filter((d) => d.kind === "review").length} are for review.` },
         plan.slice(0, 120).map((d, i) => el("i", { class: [i === 0 && "today", d.kind === "review" && "review"].filter(Boolean).join(" ") }))),
-      done && el("p", { class: "good" }, "Today is done."),
+      el("div", { class: "key", "aria-hidden": "true" }, el("span", {}, "Today"), el("span", {}, "Review, then exam")),
+      done && el("p", { class: "good after" }, "Today is done."),
       el("table", { class: "table schedule" }, el("tbody", {}, visible.map((day) =>
         el("tr", {}, el("td", {}, day.date === today ? "Today" : nice(day.date)), el("td", {}, task(day)))))),
       el("div", { class: "actions" },

@@ -1,4 +1,4 @@
-import { el, getJSON } from "./dom.js";
+import { el, getJSON, tool } from "./dom.js";
 import { addFile, files, save, state } from "./store.js";
 
 export const mineId = (name) => `Your uploads / ${name}`;
@@ -21,6 +21,7 @@ export function notesButton(loading) {
   const using = async () => {
     const status = await loading();
     const on = [...[...files.keys()].filter((n) => !state.off.includes(mineId(n))), ...status.files.filter((id) => !state.off.includes(id))];
+    if (on.length && on.every((id) => status.files.includes(id))) return "Using the sample notes. Add your own to replace them.";
     return on.length ? `Using ${on.join(", ")}` : "No notes ticked yet.";
   };
   const show = (text, bad) => { note.className = bad ? "small problem" : "small soft"; note.textContent = text; };
@@ -33,5 +34,5 @@ export function notesButton(loading) {
     } catch (error) { show(error.message, true); }
   } });
   using().then((text) => show(text), () => {});
-  return el("div", {}, el("button", { type: "button", class: "text-button", onclick: () => picker.click() }, "Add notes"), note, picker);
+  return el("div", { class: "uses" }, tool("notes", "Add notes", () => picker.click()), note, picker);
 }

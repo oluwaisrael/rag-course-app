@@ -33,11 +33,15 @@ async function show() {
   const [name, ...rest] = location.hash.slice(1).split("/").map(decodeURIComponent);
   const key = Object.hasOwn(PAGES, name) ? name : "ask", [title, build] = PAGES[key];
   document.title = key === "ask" ? "UniRAG" : `${title} | UniRAG`;
-  document.querySelectorAll(".side nav a").forEach((a) => a.getAttribute("href") === `#${key}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".side nav a, .to-results").forEach((a) => a.getAttribute("href") === `#${key}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  // Only seen if the server is slow to wake up.
+  const slow = setTimeout(() => mine === visit && main.replaceChildren(el("div", { class: "page", "aria-busy": "true" },
+    el("h1", {}, title), ...Array.from({ length: 5 }, () => el("div", { class: "bone" })))), 200);
   try {
-    const page = await build(rest);
+    const page = await build(rest); clearTimeout(slow);
     if (mine === visit) { main.replaceChildren(page); window.scrollTo(0, 0); if (key === "ask" && state.thread.length) page.querySelector(".turn:last-child")?.scrollIntoView(); }
   } catch (error) {
+    clearTimeout(slow);
     if (mine === visit) main.replaceChildren(el("div", { class: "page" }, el("h1", {}, "This page didn't load"), el("p", {}, error.message), el("button", { class: "main-button after", type: "button", onclick: show }, "Try again")));
   }
   refresh();

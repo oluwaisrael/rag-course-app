@@ -1,6 +1,7 @@
 import { marked } from "/vendor/marked.esm.js";
 import DOMPurify from "/vendor/purify.js";
 import katex from "/vendor/katex.js";
+import { icon } from "./icons.js";
 
 // el("p", { class: "soft" }, "text", child). Text is always safe: never HTML.
 export function el(tag, props = {}, ...children) {
@@ -13,6 +14,10 @@ export function el(tag, props = {}, ...children) {
   node.append(...children.flat().filter((c) => c != null && c !== false));
   return node;
 }
+
+// A quiet button with an icon, for everything beside the main action.
+export const tool = (shape, label, onclick, extra = "") =>
+  el("button", { type: "button", class: `tool ${extra}`, onclick }, icon(shape), el("span", {}, label));
 
 const MATHS = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g;
 
