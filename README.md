@@ -1,13 +1,14 @@
 # UniRAG
 
-A tutor for university courses. It answers from your own lecture notes, solves
-statistics with a real calculator, and brings back the questions you got wrong.
+A tutor for any university course. Upload your notes and it answers from them,
+makes quizzes from them, marks your working, and brings back what you got wrong.
+Maths and statistics go through a real calculator.
 
 ## What it does
 
 - **Ask:** an agent searches your notes, calculates, or checks Wikipedia, then answers with sources
 - **Mark my working:** photograph a handwritten solution and it finds the first line that goes wrong
-- **Practice:** 48 questions where every wrong option is linked to the mistake behind it
+- **Ready-made practice:** 48 questions in statistics and insurance, where every wrong option is linked to the mistake behind it
 - **Quiz from your notes:** writes questions for any course. Each must quote the notes, then survive a second pass where the AI sits the quiz blind
 - **Teach:** you explain a topic to a confused classmate, then see what you left out or got wrong
 - **Mistakes:** wrong answers come back after 1, 3, 7 and 16 days

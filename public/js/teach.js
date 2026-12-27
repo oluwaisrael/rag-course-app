@@ -1,4 +1,5 @@
 import { el, post } from "./dom.js";
+import { notesButton } from "./notes.js";
 import { chosenNotes, save, state } from "./store.js";
 
 // state.teach is { topic, talk: [{ role, content }], report } or null.
@@ -7,13 +8,13 @@ export function teachPage(loading) {
   const draw = () => page.replaceChildren(...(state.teach ? lesson() : opening()));
 
   function opening() {
-    const topic = el("input", { class: "field", required: true, maxlength: 200, placeholder: "The sign test" });
+    const topic = el("input", { class: "field", required: true, maxlength: 200, placeholder: "Any topic, from any course" });
     return [el("h1", {}, "Teach it back"),
       el("p", {}, "Explain a topic to a classmate who missed the lecture. They'll keep asking until your gaps show. Then you'll see what you skipped or got wrong."),
       el("form", { class: "maker after", onsubmit: (event) => {
         event.preventDefault(); if (!topic.value.trim()) return;
         state.teach = { topic: topic.value.trim(), talk: [], report: null }; save(); draw();
-      } }, el("label", {}, "What will you teach?", topic), el("button", { class: "main-button", type: "submit" }, "Start teaching"))];
+      } }, el("label", {}, "What will you teach?", topic), notesButton(loading), el("button", { class: "main-button", type: "submit" }, "Start teaching"))];
   }
 
   function lesson() {

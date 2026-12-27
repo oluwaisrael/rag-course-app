@@ -38,13 +38,14 @@ export function examsPage(bank, refresh) {
         !done && el("button", { class: "main-button", type: "button", onclick: () => {
           exam.studied ??= {}; first.topics.forEach((t) => (exam.studied[t] = (exam.studied[t] || 0) + 1)); exam.doneOn = today; save(); draw();
         } }, "Mark today done"),
+        !done && !canPractise && first.topics.length > 0 && el("a", { class: "text-button", href: `#practice/My%20notes/${encodeURIComponent(first.topics[0])}` }, "Quiz me on this"),
         !done && canPractise && el("a", { class: "text-button", href: `#practice/${encodeURIComponent(exam.course)}/${encodeURIComponent(canPractise)}` }, "Practise this topic"),
         dueMistakes(state, today).length > 0 && el("a", { class: "text-button", href: "#mistakes" }, "Review mistakes"), remove));
   }
 
   function form(today) {
     const topicsFor = (code) => [...new Set(bank.questions.filter((q) => q.course === code).map((q) => q.topic))].join("\n");
-    const course = el("input", { class: "field", name: "course", required: true, maxlength: 40, list: "known", placeholder: "STA323", autocomplete: "off" });
+    const course = el("input", { class: "field", name: "course", required: true, maxlength: 40, list: "known", placeholder: "Any course code", autocomplete: "off" });
     const topics = el("textarea", { class: "field", name: "topics", required: true, rows: 5, maxlength: 2000, placeholder: "One per line" });
     let filled = "";
     course.addEventListener("input", () => {

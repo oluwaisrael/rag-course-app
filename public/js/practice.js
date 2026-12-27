@@ -1,4 +1,5 @@
 import { el, post } from "./dom.js";
+import { notesButton } from "./notes.js";
 import { chosenNotes, save, state } from "./store.js";
 import { dayKey, daysBetween, dueMistakes, mastery, nextQuestion, recordAnswer } from "./study.js";
 
@@ -9,14 +10,16 @@ const MOST_OWN = 80;
 
 // The built-in questions plus the ones made from this student's notes.
 export const withOwn = (bank) => ({
-  courses: { ...bank.courses, [OWN]: "Questions made from your notes" },
+  courses: { [OWN]: "Questions made from your notes", ...bank.courses },
   questions: [...bank.questions, ...state.own],
 });
 
+// `wanted` is [course, topic] from the address, such as #practice/STA323/Sign%20test
 export function practicePage(builtIn, refresh, wanted, loading) {
   let bank = withOwn(builtIn);
   const [course, topic] = wanted;
   chosen = bank.courses[course] ? course : chosen ?? Object.keys(bank.courses)[0];
+  const known = bank.questions.some((q) => q.course === chosen && q.topic === topic);
   const area = el("div");
   const tabs = el("div", { class: "choices" }, Object.entries(bank.courses).map(([code, name]) =>
     el("button", { type: "button", title: name, "data-course": code, onclick: () => { chosen = code; start(); } }, code)));
@@ -37,21 +40,21 @@ export function practicePage(builtIn, refresh, wanted, loading) {
     } }, "Delete this question");
   }
   function maker() {
-    const topic = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", "aria-label": "Topic" });
+    const topicBox = el("input", { class: "field", maxlength: 200, placeholder: "Leave empty to cover everything", value: chosen === OWN && !known ? topic : null });
     const button = el("button", { class: "main-button", type: "submit" }, "Make questions");
     const note = el("p", { class: "small soft", role: "status" });
     return el("form", { class: "maker", onsubmit: async (event) => {
       event.preventDefault(); button.disabled = true; note.className = "small soft"; note.textContent = "Reading your notes and writing questions. This takes about 10 seconds…";
       try {
-        const { questions } = await post("/api/quiz", { topic: topic.value, count: 5, ...chosenNotes(await loading()) });
+        const { questions } = await post("/api/quiz", { topic: topicBox.value, count: 5, ...chosenNotes(await loading()) });
         const fresh = questions.filter((q) => !state.own.some((o) => o.id === q.id));
         state.own = [...fresh, ...state.own].slice(0, MOST_OWN); // newest first save();
         bank = withOwn(builtIn); start(); window.scrollTo(0, 0);
       } catch (error) { note.className = "small problem"; note.textContent = error.message; }
       button.disabled = false;
     } }, el("h2", {}, state.own.length ? "Make more questions" : "Make a quiz from your notes"),
-      el("p", { class: "soft" }, "Works for any course. Each question must quote your notes and pass a second check, so you may get fewer than 5. Add files on the Ask page first."),
-      el("label", {}, "Topic", topic), button, note);
+      el("p", { class: "soft" }, "Works for any course. Each question must quote your notes and pass a second check, so you may get fewer than 5."),
+      notesButton(loading), el("label", {}, "Topic", topicBox), button, note);
   }
   function drawLevels() {
     const topics = [...new Set(bank.questions.filter((q) => q.course === chosen).map((q) => q.topic))];
@@ -62,10 +65,10 @@ export function practicePage(builtIn, refresh, wanted, loading) {
           el("span", { class: "when" }, tries ? `About ${Math.round(mastery(state.attempts, name, chosen) * 100)}% from ${tries} ${tries === 1 ? "answer" : "answers"}` : "Not tried yet"));
       })));
   }
-  start(bank.questions.some((q) => q.course === chosen && q.topic === topic) ? topic : undefined);
+  start(known ? topic : undefined);
   levels.style.marginTop = "56px";
   return el("div", { class: "page" }, el("h1", {}, "Practice"),
-    el("p", {}, "Every wrong option is a common mistake, so you'll see what went wrong, not just that it did."), tabs, area, levels);
+    el("p", {}, "Quiz yourself on any course from your own notes, or try the ready-made sets. Wrong answers tell you what you mixed up."), tabs, area, levels);
 }
 
 export function quiz(question, onNext, onAnswer, nextLabel = "Next question") {

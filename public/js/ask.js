@@ -1,10 +1,11 @@
-import { el, getJSON, prose } from "./dom.js";
-import { addFile, chosenNotes, files, removeFile, save, state } from "./store.js";
+import { el, prose } from "./dom.js";
+import { addNotes, mineId } from "./notes.js";
+import { chosenNotes, files, removeFile, save, state } from "./store.js";
 
 const STARTERS = [
-  "Explain insurable interest with a simple example",
-  "Test if the median is 5 using the sign test: 6, 7, 4, 8, 6, 9, 5, 7, 3, 8",
-  "f(x, y) = x + y on the unit square. Find the covariance of X and Y",
+  "Summarise my notes into the points most likely to come out in an exam",
+  "Explain supply and demand like I'm new to it, with a Lagos example",
+  "Integrate x² from 0 to 3 and show every step",
 ];
 const DID = { search_notes: "Searched your notes", calculate: "Calculated", search_wikipedia: "Checked Wikipedia" };
 let busy = false;
@@ -66,12 +67,7 @@ export function askPage(loading) {
   async function upload(file) {
     note.className = "small soft"; note.textContent = `Reading ${file.name}…`;
     try {
-      if (file.size > 4_000_000) throw new Error(`${file.name} is over 4 MB. Split it or compress it first.`);
-      const body = new FormData(); body.append("file", file);
-      const read = await getJSON("/api/files", { method: "POST", body });
-      await addFile({ name: read.name, passages: read.passages });
-      state.off = state.off.filter((name) => name !== `Your uploads / ${read.name}`); save();
-      note.textContent = read.cut ? `${file.name} is long, so only the first part was added.` : `${file.name} added.`;
+      note.textContent = await addNotes(file, (await loading).files);
     } catch (error) { note.className = "small problem"; note.textContent = error.message; }
     drawNotes();
   }
@@ -82,10 +78,10 @@ export function askPage(loading) {
         state.off = state.off.filter((x) => x !== id); if (!event.target.checked) state.off.push(id);
         save(); drawNotes(); notes.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
       }, "data-id": id }), el("span", {}, label), remove);
-    const mine = [...files.keys()].map((name) => row(`Your uploads / ${name}`, name,
+    const mine = [...files.keys()].map((name) => row(mineId(name), name,
       el("button", { type: "button", class: "remove", onclick: async () => { await removeFile(name); drawNotes(); } }, "Remove")));
-    notes.replaceChildren(...mine, ...status.files.map((id) => row(id, id)));
-    const ids = [...[...files.keys()].map((n) => `Your uploads / ${n}`), ...status.files];
+    notes.replaceChildren(...mine, ...status.files.map((id) => row(id, `Sample: ${id}`)));
+    const ids = [...[...files.keys()].map(mineId), ...status.files];
     const on = ids.filter((id) => !state.off.includes(id)).length;
     toggle.hidden = !ids.length;
     toggle.textContent = on === ids.length ? `All ${on} notes` : `${on} of ${ids.length} notes`;
